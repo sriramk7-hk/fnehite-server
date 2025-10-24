@@ -1,0 +1,45 @@
+import express from "express"
+import http from "http"
+import bodyParser from "body-parser"
+import cookieParser from "cookie-parser"
+import cors from "cors"
+import compression from "compression"
+import * as dotenv from "dotenv"
+import DB from "./utils/db"
+import router from "./router"
+import  { GlobalErrorHandler } from "./utils/error-handler"
+import morgan from "morgan"
+import passportHelper from "./utils/passport"
+import passport from "passport"
+
+dotenv.config({ quiet: true })
+
+const app = express()
+const PORT = process.env.PORT
+
+DB.init((err: any) => {
+    if (err) {
+        throw err;
+    }
+})
+
+let JWTpassportInstance = passportHelper.init(passport)
+
+
+app.use(cors({ credentials: true, origin: "*" }))
+app.use(morgan("short"))
+app.use(compression())
+app.use(bodyParser.json())
+app.use(bodyParser.urlencoded({ extended: true }));
+app.use(cookieParser())
+
+app.use('/api/v1', router.WITH_OUT_TOKEN())
+app.use('/api/v1', router.WITH_TOKEN(JWTpassportInstance));
+
+app.use(GlobalErrorHandler)
+
+const server = http.createServer(app)
+
+server.listen(PORT, () => {
+    console.log(`Server Started at http://localhost:${PORT}`)
+})
