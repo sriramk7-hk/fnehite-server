@@ -33,7 +33,7 @@ const init = async (cb: InitCallback): Promise<void> => {
 
 const getInstance = () =>  mongoose
 
-const getObjectId = (id: string): mongoose.Types.ObjectId => {
+const getObjectId = (id: any): mongoose.Types.ObjectId => {
     return new mongoose.Types.ObjectId(id);
 };
 

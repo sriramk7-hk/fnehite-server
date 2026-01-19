@@ -43,7 +43,7 @@ const GlobalErrorHandler = ( err: Error & Partial<AppError>,  req: Request, res:
   
   logger.error(`${constants.ERROR_TYPES.PROGRAMMING_ERROR} - ${err.stack}`)
   
-  if (process.env.NODE_ENV === 'development') {
+  if (process.env.NODE_ENV === constants.DEVELOPMENT) {
     return res.status(HttpStatus.INTERNAL_SERVER_ERROR).send({ status: constants.ERROR, message: err.message, error: err, stack: err.stack });
   }
   

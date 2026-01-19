@@ -31,7 +31,7 @@ const GetAllUsers = async (req: express.Request, res: express.Response, next: ex
 }
 
 const GetUserInfoById = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const _id = req.params.id
+    const _id = req.params.id as string
     if (!_id) {
         next(new AppError("Please provide valid user id", HttpStatus.BAD_REQUEST));
         return;

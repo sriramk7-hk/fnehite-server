@@ -21,7 +21,7 @@ const CreateMember = async (req: express.Request, res: express.Response, next: e
 }
 
 const GetMembersByParentId = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const parentId = req.params.parentId
+    const parentId = req.params.parentId as string
     if (!parentId) {
         next(new AppError("Please provide valid parent id", HttpStatus.BAD_REQUEST));
         return;
@@ -43,7 +43,7 @@ const GetMembersByParentIdToken = async (req: express.Request, res: express.Resp
 }
 
 const GetMemberById = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const _id = req.params.memberId
+    const _id = req.params.memberId as string
     if (!_id) {
         next(new AppError("Please provide valid member id", HttpStatus.BAD_REQUEST));
         return;

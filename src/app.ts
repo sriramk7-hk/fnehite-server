@@ -1,18 +1,19 @@
+import * as dotenv from "dotenv"
+dotenv.config({ quiet: true })
+
 import express from "express"
 import http from "http"
 import bodyParser from "body-parser"
 import cookieParser from "cookie-parser"
 import cors from "cors"
 import compression from "compression"
-import * as dotenv from "dotenv"
 import DB from "./utils/db"
 import router from "./router"
 import  { GlobalErrorHandler } from "./utils/error-handler"
 import morgan from "morgan"
 import passportHelper from "./utils/passport"
 import passport from "passport"
-
-dotenv.config({ quiet: true })
+import { InitializeServer } from "./utils/util"
 
 const app = express()
 const PORT = process.env.PORT
@@ -41,5 +42,6 @@ app.use(GlobalErrorHandler)
 const server = http.createServer(app)
 
 server.listen(PORT, () => {
+    InitializeServer()
     console.log(`Server Started at http://localhost:${PORT}`)
 })
