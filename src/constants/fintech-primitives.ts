@@ -1,12 +1,12 @@
 import constants from "../constants"
 import dotenv from 'dotenv';
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const FINTECH_PRIMITIVES_TARGET = constants.DEVELOPMENT
 
 const SANDBOX_URL = "https://s.finprim.com"
 const PRODUCTION_URL = "https://api.fintechprimitives.com"
-const POA_SANDBOX_URL = "https://api.sandbox.cybrilla.com/"
+const POA_SANDBOX_URL = "https://api.sandbox.cybrilla.com"
 
 const BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? SANDBOX_URL : PRODUCTION_URL
 const POA_BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? POA_SANDBOX_URL : ""
@@ -18,7 +18,7 @@ const REDIS_CACHE_KEYS = {
 
 const ENDPOINTS = {
 	POST_TENANT_TOKEN_GENERATION: `/v2/auth/${process.env.FINTECH_PRIMITIVES_TENANT_ID}/token`,
-	POA_TOKEN_GENERATION: "/v2/auth/cybrillarta/token"
+	POA_TOKEN_GENERATION: "/v2/auth/cybrillarta/token",
 	GET_STATES: "/api/onb/states"
 }
 

@@ -116,7 +116,7 @@ class CybrillaPOAGateWayService {
     this.client.interceptors.request.use(
       async (config: InternalAxiosRequestConfig) => {
         const tokenObj = await this.getValidToken();
-        console.log("TOKEN_OBJ", tokenObj)
+        console.log("[CybrillaPOA] TOKEN_OBJ", tokenObj)
         if (tokenObj && config.headers) {
           config.headers.Authorization = `${tokenObj.token_type} ${tokenObj.access_token}`;
         }
