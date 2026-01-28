@@ -3,6 +3,7 @@ import users from "./users";
 import authorisation from "./authorisation";
 import passport from "passport";
 import passportHelper from "../utils/passport";
+import masterData from "./master-data";
 
 const WITH_TOKEN = (JWTpassportInstance: passport.PassportStatic): express.Router => {
     const router = express.Router()
@@ -14,6 +15,7 @@ const WITH_TOKEN = (JWTpassportInstance: passport.PassportStatic): express.Route
 const WITH_OUT_TOKEN = (): express.Router => {
     const router = express.Router()
     authorisation.WITHOUT_TOEKN(router)
+    masterData.WITHOUT_TOKEN(router)
     return router;
 }
 

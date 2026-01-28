@@ -13,13 +13,18 @@ const POA_BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? POA_S
 
 const REDIS_CACHE_KEYS = {
 	TOKEN_OBJ_KEY: "fintech-primitives-third-party-token-obj",
-	POA_TOKEN_OBJ: "cybrilla-poa-fp-token-obj"
+	POA_TOKEN_OBJ: "cybrilla-poa-fp-token-obj",
+	COUNTRIES: "countries-list",
 }
 
 const ENDPOINTS = {
 	POST_TENANT_TOKEN_GENERATION: `/v2/auth/${process.env.FINTECH_PRIMITIVES_TENANT_ID}/token`,
 	POA_TOKEN_GENERATION: "/v2/auth/cybrillarta/token",
-	GET_STATES: "/api/onb/states"
+	GET_STATES: "/api/onb/states",
+	GET_COUNTRIES: "/api/onb/countries",
+	GET_AMC_INFORMATION: `/api/oms/amcs`,
+	GET_PINCODE_INFORMATION: (pincode: string) => `/api/onb/pincodes/${pincode}`,
+	GET_IFSC_INFORMATION: (ifsc: string) => `/api/onb/ifsc_codes/${ifsc}`,
 }
 
 export default { BASE_URL, REDIS_CACHE_KEYS, ENDPOINTS, POA_BASE_URL }

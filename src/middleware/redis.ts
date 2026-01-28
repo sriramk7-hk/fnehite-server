@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import redisClient from './redis';
+import redisClient from '../utils/redis';
 import constants from '../constants'
-import { logger } from "./logger"
+import { logger } from "../utils/logger"
 
 export const cacheMiddleware = (duration: number) => {
     return async (req: Request, res: Response, next: NextFunction): Promise<void> => {

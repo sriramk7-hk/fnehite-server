@@ -42,6 +42,6 @@ app.use(GlobalErrorHandler)
 const server = http.createServer(app)
 
 server.listen(PORT, () => {
-    InitializeServer()
+    // InitializeServer()
     console.log(`Server Started at http://localhost:${PORT}`)
 })
