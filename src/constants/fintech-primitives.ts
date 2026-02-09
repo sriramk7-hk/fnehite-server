@@ -27,4 +27,8 @@ const ENDPOINTS = {
 	GET_IFSC_INFORMATION: (ifsc: string) => `/api/onb/ifsc_codes/${ifsc}`,
 }
 
-export default { BASE_URL, REDIS_CACHE_KEYS, ENDPOINTS, POA_BASE_URL }
+const POA_ENDPOINTS = {
+	PRE_VERIFICATION: "/pre-verification"
+}
+
+export default { BASE_URL, REDIS_CACHE_KEYS, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS }

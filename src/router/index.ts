@@ -4,11 +4,13 @@ import authorisation from "./authorisation";
 import passport from "passport";
 import passportHelper from "../utils/passport";
 import masterData from "./master-data";
+import preverification from "./preverification";
 
 const WITH_TOKEN = (JWTpassportInstance: passport.PassportStatic): express.Router => {
     const router = express.Router()
     router.use(passportHelper.JWTpassport(JWTpassportInstance))
     users(router)
+    preverification.WITH_TOKEN(router)
     return router;
 }
 
