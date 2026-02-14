@@ -84,7 +84,12 @@ const NATURE_OF_ADDRESS = {
     RESIDENTIAL: "residential",
     BUSINESS: "business_location",
     REGISTERED_OFFICE: "registered_office",
-}
+} as const;
+
+const EMPLOYMENT_STATUS = {
+    EMPLOYED: "employed",
+    NOT_EMPLOYED: "not_employed",
+} as const;
 
 const RELATIONSHIP = {
     MOTHER: "mother",
@@ -111,4 +116,26 @@ const RELATIONSHIP = {
     OTHERS: "others"
 } as const
 
-export { INVESTOR_TYPE, TAX_STATUS, GENDER, OCCUPATION, WEALTH_SOURCE, INVESTOR_HOLDING_TYPE, INCOME_SLAB, DEFAULT_ISD, POLITICALLY_EXPOSED, TYPE_OF_BANK_ACCOUNT, BELONGS_TO, NATURE_OF_ADDRESS, RELATIONSHIP }
+const INVESTING_EXPERIENCE = {
+    BEGINNER: "beginner",
+    INTERMEDIATE: "intermediate",
+    ADVANCED: "advanced"
+} as const
+
+const RISK_TOLERANCE = {
+    VERY_LARGE: "very_large",
+    LARGE: "large",
+    MEDIUM: "medium",
+    SMALL: "small",
+    VERY_SMALL: "very_small"
+} as const
+
+const INVESTING_TIME_LINE = {
+    UPTO_1_YEAR: "upto_1_year",
+    UPTO_3_YEAR: "upto_3_year",
+    UPTO_5_YEAR: "upto_5_year",
+    UPTO_10_YEAR: "upto_10_year",
+    ABOVE_10_YEAR: "above_10_year"
+}
+
+export { INVESTOR_TYPE, TAX_STATUS, GENDER, OCCUPATION, INVESTING_TIME_LINE, WEALTH_SOURCE, INVESTOR_HOLDING_TYPE, EMPLOYMENT_STATUS, INCOME_SLAB, DEFAULT_ISD, POLITICALLY_EXPOSED, TYPE_OF_BANK_ACCOUNT, BELONGS_TO, NATURE_OF_ADDRESS, RELATIONSHIP, INVESTING_EXPERIENCE, RISK_TOLERANCE }

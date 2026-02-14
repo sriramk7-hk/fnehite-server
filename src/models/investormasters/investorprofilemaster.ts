@@ -1,5 +1,5 @@
 import DB from "../../utils/db";
-import { INVESTOR_TYPE, TAX_STATUS, POLITICALLY_EXPOSED, OCCUPATION, INCOME_SLAB, WEALTH_SOURCE } from "../../enums/investormasters";
+import { INVESTOR_TYPE, TAX_STATUS, POLITICALLY_EXPOSED, EMPLOYMENT_STATUS, INVESTING_EXPERIENCE, OCCUPATION, INCOME_SLAB, WEALTH_SOURCE, INVESTING_TIME_LINE, RISK_TOLERANCE } from "../../enums/investormasters";
 
 const mongoose = DB.getInstance();
 
@@ -22,6 +22,10 @@ const InvestorProfileSchema = new mongoose.Schema({
     guardianPan: { type: String, required: false },
     countryOfBirth: { type: String, required: false },
     placeOfBirth: { type: String, required: false },
+    investingTimeline: { type: String, required: false, enum: Object.values(INVESTING_TIME_LINE) },
+    riskTolerance: { type: String, required: false, enum: Object.values(RISK_TOLERANCE) },
+    investingExperience: { type: String, required: false, enum: Object.values(INVESTING_EXPERIENCE) },
+    employmentStatus: { type: String, required: false, enum: Object.values(EMPLOYMENT_STATUS) },
     sourceOfWealth: { type: String, required: false, enum: Object.values(WEALTH_SOURCE) },
     incomeSlab: { type: String, required: false, enum: Object.values(INCOME_SLAB) },
     useDefaultTaxResidences: { type: Boolean, required: false },
