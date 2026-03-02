@@ -4,7 +4,7 @@ import fintechPrimitives from "../constants/fintech-primitives"
 async function InitializeServer() {
 	try {
 		// console.log("Fetching States...")
-		// let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_STATES)
+		let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_AMC_INFORMATION)
 
 
 		// console.log(res)
@@ -266,16 +266,18 @@ async function InitializeServer() {
 		//   }
 		// }
 
-		let res = await FintechPrimitivesServiceClient.post("/v2/mf_purchases", {
-		  "mf_investment_account": "mfia_8fd124103de24d698e83586082ceecb1",
-		  "scheme": "INF109K01TP7",
-		  "amount": 10000,
-		  "user_ip": "10.0.128.12"
-		})
+		// let res = await FintechPrimitivesServiceClient.post("/v2/mf_purchases", {
+		//   "mf_investment_account": "mfia_8fd124103de24d698e83586082ceecb1",
+		//   "scheme": "INF109K01TP7",
+		//   "amount": 10000,
+		//   "user_ip": "10.0.128.12"
+		// })
+
+		// let res = await FintechPrimitivesServiceClient.get("/v2/mf_scheme_plans/cybrillapoa/INF109K01407?expand=mf_scheme,mf_fund")
 
 
 
-		console.log(res.data)
+		console.log("RESPONSE ==>", res.data.amcs[0]._links)
 	} catch (error: any) {
 		if (error.response) {
 		    // The server responded with a status code outside the 2xx range

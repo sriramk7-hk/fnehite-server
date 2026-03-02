@@ -12,7 +12,9 @@ const COOKIES_SECURE = false
 const RELATIONAL_DB_NAMES = {
     USERS: "users",
     PROFILES: "profiles",
-    MEMBERS: "members"
+    MEMBERS: "members",
+    FUNDS: "fund",
+    AMCS: "amc"
 }
 
 const ERROR_TYPES = {
