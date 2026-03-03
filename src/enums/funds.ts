@@ -30,7 +30,7 @@ const IDCW_OPTION = {
 
 const TRANSACTION_TYPE = {
     LUMPSUM: "lumpsum",
-    withdrawal: "withdrawal",
+    WITHDRAWAL: "withdrawal",
     SIP: "sip"
 }
 
