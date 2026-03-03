@@ -1,7 +1,12 @@
 import DB from "../utils/db";
 import constants from "../constants";
 import paginate from "mongoose-paginate-v2"
+import {  INDIVIDUAL_FUNDS, BUNDLE_FUNDS } from "../preload/fund"
+import fintechPrimitives from "../constants/fintech-primitives"
+import { FintechPrimitivesServiceClient } from "../utils/axios"
 import { FUND_PACKAGE, FUND_CATEGORY, FUND_SUB_CATEGORY, FUND_TYPE, FUND_OPTION, IDCW_OPTION, TRANSACTION_TYPE, SIP_FREQUENCY } from "../enums/funds";
+import AMCMaster from "./amcmaster"
+import { logger } from "../utils/logger"
 
 const mongoose = DB.getInstance();
 
@@ -41,9 +46,10 @@ const ThresholdsSchema = new mongoose.Schema({
 })
 
 const MutualFundMasterSchema = new mongoose.Schema({
-  amcId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.AMCS }
+  amcId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.AMCS },
   fundName: { type: String, required: true, trim: true },
   schemeName: { type: String, required: false, trim: true },
+  bundleId: { type: String, index: { unique: true, sparse: true } },
   isin: { type: String, uppercase: true,
     index: {
       unique: true,
@@ -51,28 +57,23 @@ const MutualFundMasterSchema = new mongoose.Schema({
     }
   },
   isActive: {  type: Boolean, default: true },
-  category: { type: String, required: true,
-    enum: Object.values(FUND_CATEGORY),
-    default: FUND_CATEGORY.EQUITY
-  },
+  category: { type: String, enum: Object.values(FUND_CATEGORY) },
   subCategory: {
-    type: String,
-    required: true,
-    enum: Object.values(FUND_SUB_CATEGORY),
+    type: String, enum: Object.values(FUND_SUB_CATEGORY),
   },
   fundType: { type: String, enum: Object.values(FUND_TYPE) },
   option: { type: String, enum: Object.values(FUND_OPTION) },
   idcwOption: { type: String, enum: Object.values(IDCW_OPTION) },
   isCustomized: { type: Boolean, default: false },
   customizedFromFundId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, default: null },
-  package: { type: String, enum: Object.values(FUND_PACKAGE), required: true, default: 'individual' },
+  package: { type: String, enum: Object.values(FUND_PACKAGE), required: true, default: FUND_PACKAGE.INDIVIDUAL },
   underlyingStocks: [StockSchema],
   bundleConstituents: [BundleSchema],
   thresholds: [ThresholdsSchema]
 }, { timestamps: true });
 
 MutualFundMasterSchema.pre('save', function(next) {
-  if (this.type === FUND_TYPE.BUNDLE && this.bundleConstituents.length > 0) {
+  if (this.package === FUND_PACKAGE.BUNDLE && this.bundleConstituents.length > 0) {
     const total = this.bundleConstituents.reduce((sum, item) => sum + item.percentage, 0);
     if (Math.abs(total - 100) > 0.01) {
       return next(new Error('Total bundle percentage must equal 100%'));
@@ -87,3 +88,125 @@ const mutualFundMasterModal = mongoose.model('mutualfund', MutualFundMasterSchem
 export default mutualFundMasterModal;
 
 
+export async function getIndividualMutualFunds() {
+  const funds = await mutualFundMasterModal.find({ package: FUND_PACKAGE.INDIVIDUAL, isActive: true }).populate('amcId', 'name code image -_id').select('-__v -createdAt -updatedAt');
+  return funds;
+}
+
+export async function getBundleMutualFunds() {
+  const funds = await mutualFundMasterModal.find({ package: FUND_PACKAGE.BUNDLE, isActive: true })
+    .populate({
+      path: "bundleConstituents.fundId",
+      select: "-_id -__v -createdAt -updatedAt -fundName ",
+      populate: {
+        path: "amcId",
+        select: "name code image -_id"
+      }
+    })
+    .select('-__v -createdAt -updatedAt');
+
+    
+  return funds;
+}
+
+export async function AddPreloadedIndividualMutualFunds() {
+  try {
+
+    const individualFunds = await mutualFundMasterModal.find({ package: FUND_PACKAGE.INDIVIDUAL });
+    const amcs = await AMCMaster.find({ });
+
+    const amcsMap = new Map()
+    amcs.map((val) => amcsMap.set(val.code, val))
+
+    const individualFundsMap = new Map()
+    individualFunds.map((val) => individualFundsMap.set(val.isin, val._id))
+    const newindividualFunds = []
+
+    for (const fund of INDIVIDUAL_FUNDS) {
+      const existingFund = individualFundsMap.get(fund.isin);
+      if (!existingFund) {
+        const amc = amcsMap.get(fund.amc);
+        if (amc) {
+          let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_FUND_INFORMATION(fund.isin))
+          let fundInfo = res.data
+          console.log(fundInfo)
+          if (fundInfo && fundInfo.mf_scheme && fundInfo.mf_fund) {
+            newindividualFunds.push({
+              amcId: amc._id,
+              fundName: fundInfo.mf_fund.name,
+              schemeName: fundInfo.mf_scheme.name,
+              isin: fund.isin,
+              category: fund.category,
+              subCategory: fund.subCategory,
+              isActive: fundInfo.active,
+              fundType: fundInfo.type,
+              isCustomized: false,
+              package: FUND_PACKAGE.INDIVIDUAL,
+              option: fundInfo.option,
+              idcwOption: fundInfo.idcw_option,
+              thresholds: fundInfo.thresholds && fundInfo.thresholds.length > 0 ? fundInfo.thresholds.map((threshold: any) => {
+                const mapped: any = {};
+                if (threshold.type !== undefined) mapped.type = threshold.type;
+                if (threshold.frequency !== undefined) mapped.frequency = threshold.frequency;
+                if (threshold.amount_min !== undefined) mapped.amountMin = threshold.amount_min;
+                if (threshold.additional_amount_min !== undefined) mapped.additionalAmountMin = threshold.additional_amount_min;
+                if (threshold.amount_max !== undefined) mapped.amountMax = threshold.amount_max;
+                if (threshold.additional_amount_max !== undefined) mapped.additionalAmountMax = threshold.additional_amount_max;
+                if (threshold.amount_multiples !== undefined) mapped.amountMultiples = threshold.amount_multiples;
+                if (threshold.additional_amount_multiples !== undefined) mapped.additionalAmountMultiples = threshold.additional_amount_multiples;
+                if (threshold.installments_min !== undefined) mapped.installmentsMin = threshold.installments_min;
+                if (threshold.units_min !== undefined) mapped.unitsMin = threshold.units_min;
+                if (threshold.units_max !== undefined) mapped.unitsMax = threshold.units_max;
+                if (threshold.unit_multiples !== undefined) mapped.unitMultiples = threshold.unit_multiples;
+                if (threshold.dates !== undefined) mapped.dates = threshold.dates;
+                return mapped;
+              }) : []
+            });
+          }
+        }
+      }
+    }
+
+    await mutualFundMasterModal.insertMany(newindividualFunds)
+  } catch (error) {
+    logger.error("Error adding preloaded mutual funds:", error);
+  }
+}
+
+export async function AddPreloadedBundleMutualFunds() {
+  try {
+
+    const individualFunds = await mutualFundMasterModal.find({ package: FUND_PACKAGE.INDIVIDUAL });
+    const bundFunds = await mutualFundMasterModal.find({ package: FUND_PACKAGE.BUNDLE });
+    const individualFundsMap = new Map()
+    const bundleFundsMap = new Map()
+    const newBundleFunds = []
+
+    individualFunds.map((val) => individualFundsMap.set(val.isin, val._id))
+    bundFunds.map((val) => bundleFundsMap.set(val.bundleId, true))
+
+    for (const fund of BUNDLE_FUNDS) {
+      const existingBundle = bundleFundsMap.get(fund.id)
+      if (!existingBundle) {
+        newBundleFunds.push({
+          bundleId: fund.id,
+          fundName: fintechPrimitives.FUND_BASKET,
+          schemeName: fund.name,
+          package: FUND_PACKAGE.BUNDLE,
+          isActive: true,
+          bundleConstituents: fund.constituents && fund.constituents.length > 0 ? fund.constituents.map((val) => {
+            let existingFundId = individualFundsMap.get(val.isin)
+            if (existingFundId) {
+              return { fundId: existingFundId, percentage: val.percentage }
+            }
+
+          }) : []
+        })
+      }
+    }
+
+    await mutualFundMasterModal.insertMany(newBundleFunds)
+  } catch (error) {
+    logger.error("Error adding preloaded mutual funds:", error);
+  }
+}

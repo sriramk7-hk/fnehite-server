@@ -1,0 +1,19 @@
+import { FUND_SUB_CATEGORY } from "../enums/funds";
+
+const FUND_SUB_CATEGORIES_NAME = {
+    [FUND_SUB_CATEGORY.LARGE_CAP]: "Large Cap",
+    [FUND_SUB_CATEGORY.MID_CAP]: "Mid Cap",
+    [FUND_SUB_CATEGORY.SMALL_CAP]: "Small Cap",
+    [FUND_SUB_CATEGORY.LARGE_AND_MID_CAP]: "Large & Mid Cap",
+    [FUND_SUB_CATEGORY.EQUITY_HYBRID]: "Equity Hybrid",
+    [FUND_SUB_CATEGORY.FLEXI_CAP]: "Flexi Cap",
+    [FUND_SUB_CATEGORY.ELSS]: "ELSS",
+    [FUND_SUB_CATEGORY.INDEX_PASSIVE]: "Index/Passive",
+    [FUND_SUB_CATEGORY.INFRASTRUCTURE]: "Infrastructure",
+    [FUND_SUB_CATEGORY.MULTI_ASSET]: "Multi Asset",
+    [FUND_SUB_CATEGORY.MULTI_CAP]: "Multi Cap",
+    [FUND_SUB_CATEGORY.SECTORAL_THEMATIC]: "Sectoral/Thematic",
+    [FUND_SUB_CATEGORY.PSU]: "PSU"
+}
+
+export { FUND_SUB_CATEGORIES_NAME }

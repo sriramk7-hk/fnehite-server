@@ -17,18 +17,23 @@ const REDIS_CACHE_KEYS = {
 	COUNTRIES: "countries-list",
 }
 
+const FUND_BASKET = "Fund Basket"
+
+const ENDPOINT_VERSION = "v2"
+
 const ENDPOINTS = {
-	POST_TENANT_TOKEN_GENERATION: `/v2/auth/${process.env.FINTECH_PRIMITIVES_TENANT_ID}/token`,
-	POA_TOKEN_GENERATION: "/v2/auth/cybrillarta/token",
+	POST_TENANT_TOKEN_GENERATION: `/${ENDPOINT_VERSION}/auth/${process.env.FINTECH_PRIMITIVES_TENANT_ID}/token`,
+	POA_TOKEN_GENERATION: `/${ENDPOINT_VERSION}/auth/cybrillarta/token`,
 	GET_STATES: "/api/onb/states",
 	GET_COUNTRIES: "/api/onb/countries",
 	GET_AMC_INFORMATION: `/api/oms/amcs`,
 	GET_PINCODE_INFORMATION: (pincode: string) => `/api/onb/pincodes/${pincode}`,
 	GET_IFSC_INFORMATION: (ifsc: string) => `/api/onb/ifsc_codes/${ifsc}`,
+	GET_FUND_INFORMATION: (isin: string) => `/${ENDPOINT_VERSION}/mf_scheme_plans/cybrillapoa/${isin}?expand=mf_scheme,mf_fund`,
 }
 
 const POA_ENDPOINTS = {
 	PRE_VERIFICATION: "/pre-verification"
 }
 
-export default { BASE_URL, REDIS_CACHE_KEYS, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS }
+export default { BASE_URL, REDIS_CACHE_KEYS, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET }

@@ -1,10 +1,19 @@
 import { FintechPrimitivesServiceClient, CybrillaPOAGateWayServiceClient } from "./axios"
 import fintechPrimitives from "../constants/fintech-primitives"
+import { AddPreloadedAMCs } from "../models/amcmaster"
+import { AddPreloadedBundleMutualFunds, AddPreloadedIndividualMutualFunds } from "../models/mutualfundsmaster"
 
 async function InitializeServer() {
 	try {
+
+		await AddPreloadedAMCs()
+		await AddPreloadedIndividualMutualFunds()
+
+
+		await AddPreloadedBundleMutualFunds()
+
 		// console.log("Fetching States...")
-		let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_AMC_INFORMATION)
+		// let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_AMC_INFORMATION)
 
 
 		// console.log(res)
@@ -273,11 +282,11 @@ async function InitializeServer() {
 		//   "user_ip": "10.0.128.12"
 		// })
 
-		// let res = await FintechPrimitivesServiceClient.get("/v2/mf_scheme_plans/cybrillapoa/INF109K01407?expand=mf_scheme,mf_fund")
+		// let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_FUND_INFORMATION("INF209K01090"))
 
 
 
-		console.log("RESPONSE ==>", res.data.amcs[0]._links)
+		// console.log("RESPONSE ==>", res.data)
 	} catch (error: any) {
 		if (error.response) {
 		    // The server responded with a status code outside the 2xx range
@@ -293,4 +302,4 @@ async function InitializeServer() {
 	}
 }
 
-export { InitializeServer }
+export { AddPreloadedAMCs, AddPreloadedIndividualMutualFunds, InitializeServer }
