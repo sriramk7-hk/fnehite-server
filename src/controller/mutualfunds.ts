@@ -9,9 +9,11 @@ import { TransformRawBundledMutualFundsData, TransformIndividualMutualFundData }
 const GetIndividualMutualFunds = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     let funds = await getIndividualMutualFunds();
 
-    let transformedFunds = TransformIndividualMutualFundData(funds);
+    let transformedFunds = await TransformIndividualMutualFundData(funds);
 
-    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, mutualFunds: transformedFunds })
+    console.log("TRANS", transformedFunds)
+
+    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, funds: transformedFunds })
 }
 
 const GetBundleMutualFunds = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -20,5 +22,8 @@ const GetBundleMutualFunds = async (req: express.Request, res: express.Response,
 
     let transformedFunds = TransformRawBundledMutualFundsData(funds);
 
-    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, mutualFunds: transformedFunds })
+    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, funds: transformedFunds })
 }
+
+
+export { GetIndividualMutualFunds, GetBundleMutualFunds }

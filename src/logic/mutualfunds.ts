@@ -1,33 +1,34 @@
 
 import { TRANSACTION_TYPE } from "../enums/funds";
+import { fetchAUMData, fetchMultipleMutualFundsData } from "../utils/mutual-funds-analytics";
 
 function getLumpsumObject(thresholds: any[]): any {
 	if (!Array.isArray(thresholds)) return null;
 	const th = thresholds.find(t => t.type === TRANSACTION_TYPE.LUMPSUM);
 	if (!th) return null;
 	return {
-		amountMin: th.amountMin,
-		amountMax: th.amountMax,
-		amountMultiples: th.amountMultiples,
+		amountMin: parseFloat(th.amountMin),
+		amountMax: parseFloat(th.amountMax),
+		amountMultiples: parseFloat(th.amountMultiples),
 		dates: th.dates,
 	};
 }
 
-function getSipObject(thresholds: any[]): any {
+function getSipData(thresholds: any[]): any {
 	if (!Array.isArray(thresholds)) return null;
-	const th = thresholds.find(t => t.type === TRANSACTION_TYPE.SIP);
-	if (!th) return null;
-	return {
+	const ths = thresholds.filter(t => t.type === TRANSACTION_TYPE.SIP);
+	if (ths.length === 0) return null;
+	return ths.map((th) => ({
 		frequency: th.frequency,
-		amountMin: th.amountMin,
-		additionalAmountMin: th.additionalAmountMin,
-		amountMax: th.amountMax,
-		additionalAmountMax: th.additionalAmountMax,
-		amountMultiples: th.amountMultiples,
-		additionalAmountMultiples: th.additionalAmountMultiples,
-		installmentsMin: th.installmentsMin,
+		amountMin: parseFloat(th.amountMin),
+		additionalAmountMin: parseFloat(th.additionalAmountMin),
+		amountMax: parseFloat(th.amountMax),
+		additionalAmountMax: parseFloat(th.additionalAmountMax),
+		amountMultiples: parseFloat(th.amountMultiples),
+		additionalAmountMultiples: parseFloat(th.additionalAmountMultiples),
+		installmentsMin: parseFloat(th.installmentsMin),
 		dates: th.dates,
-	};
+	}));
 }
 
 function getWithdrawalObject(thresholds: any[]): any {
@@ -35,24 +36,37 @@ function getWithdrawalObject(thresholds: any[]): any {
 	const th = thresholds.find(t => t.type === TRANSACTION_TYPE.WITHDRAWAL);
 	if (!th) return null;
 	return {
-		amountMin: th.amountMin,
-		amountMax: th.amountMax,
-		amountMultiples: th.amountMultiples,
+		amountMin: parseFloat(th.amountMin),
+		amountMax: parseFloat(th.amountMax),
+		amountMultiples: parseFloat(th.amountMultiples),
 		dates: th.dates,
 	};
 }
 
-const TransformIndividualMutualFundData = (data: any) => {
+const TransformIndividualMutualFundData = async (data: any) => {
 	if (!data) return [];
 
-	return data.map((fund: any) => ({
-		name: fund.schemeName,
-		isin: fund.isin,
-		amcLogo: fund.amcId?.image || "",
-		lumpsum: getLumpsumObject(fund.thresholds),
-		sip: getSipObject(fund.thresholds),
-		withdrawal: getWithdrawalObject(fund.thresholds)
-	}));
+	let amfiIds = data.map((val: any) => val.amfiId)
+	let analyticsData = await fetchMultipleMutualFundsData(amfiIds)
+
+	// let aumData = await fetchAUMData()
+
+	return data.map((fund: any) => {
+
+		let analytics = analyticsData.find((val: any) => val.schemeCode && val.schemeCode === fund.amfiId ? true : false)
+		// let aum = aumData[fund.subCategory] || 0
+
+		return {
+			name: fund.schemeName,
+			isin: fund.isin,
+			amcLogo: fund.amcId?.image || "",
+			lumpsum: getLumpsumObject(fund.thresholds),
+			sip: getSipData(fund.thresholds),
+			withdrawal: getWithdrawalObject(fund.thresholds),
+			analytics: analytics,
+			aum: 0
+		}
+	});
 }
 
 const TransformRawBundledMutualFundsData = (data: any) => {
@@ -81,7 +95,7 @@ const TransformRawBundledMutualFundsData = (data: any) => {
 				amcLogo: fund.amcId?.image || "",
 				percentage: constituent.percentage || 0,
 				lumpsum: getLumpsumObject(fund.thresholds),
-				sip: getSipObject(fund.thresholds),
+				sip: getSipData(fund.thresholds),
 				withdrawal: getWithdrawalObject(fund.thresholds)
 			});
 			// Sum percentage for subCategory
@@ -96,4 +110,4 @@ const TransformRawBundledMutualFundsData = (data: any) => {
 	});
 }
 
-export { TransformRawBundledMutualFundsData, TransformIndividualMutualFundData, getLumpsumObject, getSipObject, getWithdrawalObject }
+export { TransformRawBundledMutualFundsData, TransformIndividualMutualFundData, getLumpsumObject, getSipData, getWithdrawalObject }

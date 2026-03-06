@@ -30,6 +30,7 @@ const ENDPOINTS = {
 	GET_PINCODE_INFORMATION: (pincode: string) => `/api/onb/pincodes/${pincode}`,
 	GET_IFSC_INFORMATION: (ifsc: string) => `/api/onb/ifsc_codes/${ifsc}`,
 	GET_FUND_INFORMATION: (isin: string) => `/${ENDPOINT_VERSION}/mf_scheme_plans/cybrillapoa/${isin}?expand=mf_scheme,mf_fund`,
+	GET_FUND_INFORMATION_V1: (isin: string) => `/api/oms/fund_schemes/${isin}`
 }
 
 const POA_ENDPOINTS = {

@@ -23,7 +23,9 @@ const ERROR_TYPES = {
     SERVER_ERROR: "SERVER ERROR"
 }
 const REDIS_CACHE_KEY_HEADER = {
-    REQUEST_CACHE: "redis-request-cache:"
+    REQUEST_CACHE: "redis-request-cache:",
+    MUTUAL_FUNDS_ANALYTICS_DATA: "mutual-funds-analytics-isin-",
+    AUM_BY_SCHEME: "aum-by-scheme"
 }
 
 const REDIS_TIME_DURATIONS = {

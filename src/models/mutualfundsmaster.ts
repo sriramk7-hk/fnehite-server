@@ -7,6 +7,7 @@ import { FintechPrimitivesServiceClient } from "../utils/axios"
 import { FUND_PACKAGE, FUND_CATEGORY, FUND_SUB_CATEGORY, FUND_TYPE, FUND_OPTION, IDCW_OPTION, TRANSACTION_TYPE, SIP_FREQUENCY } from "../enums/funds";
 import AMCMaster from "./amcmaster"
 import { logger } from "../utils/logger"
+import { globalDecimalTransformer } from '../plugin/decimal-transform';
 
 const mongoose = DB.getInstance();
 
@@ -49,6 +50,7 @@ const MutualFundMasterSchema = new mongoose.Schema({
   amcId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.AMCS },
   fundName: { type: String, required: true, trim: true },
   schemeName: { type: String, required: false, trim: true },
+  amfiId: { type: String, required: false, trim: true },
   bundleId: { type: String, index: { unique: true, sparse: true } },
   isin: { type: String, uppercase: true,
     index: {
@@ -83,13 +85,15 @@ MutualFundMasterSchema.pre('save', function(next) {
 });
 
 MutualFundMasterSchema.plugin(paginate)
+MutualFundMasterSchema.plugin(globalDecimalTransformer);
+ThresholdsSchema.plugin(globalDecimalTransformer);
 
 const mutualFundMasterModal = mongoose.model('mutualfund', MutualFundMasterSchema);
 export default mutualFundMasterModal;
 
 
 export async function getIndividualMutualFunds() {
-  const funds = await mutualFundMasterModal.find({ package: FUND_PACKAGE.INDIVIDUAL, isActive: true }).populate('amcId', 'name code image -_id').select('-__v -createdAt -updatedAt');
+  const funds = await mutualFundMasterModal.find({ package: FUND_PACKAGE.INDIVIDUAL, isActive: true }).populate('amcId', 'name code image -_id').select('-__v -createdAt -updatedAt').lean();
   return funds;
 }
 
@@ -103,7 +107,7 @@ export async function getBundleMutualFunds() {
         select: "name code image -_id"
       }
     })
-    .select('-__v -createdAt -updatedAt');
+    .select('-__v -createdAt -updatedAt').lean();
 
     
   return funds;
@@ -128,13 +132,15 @@ export async function AddPreloadedIndividualMutualFunds() {
         const amc = amcsMap.get(fund.amc);
         if (amc) {
           let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_FUND_INFORMATION(fund.isin))
+          let resV1 = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_FUND_INFORMATION_V1(fund.isin))
           let fundInfo = res.data
-          console.log(fundInfo)
-          if (fundInfo && fundInfo.mf_scheme && fundInfo.mf_fund) {
+          let fundInfoV1 = resV1.data
+          if (fundInfo && fundInfo.mf_scheme && fundInfo.mf_fund && fundInfoV1) {
             newindividualFunds.push({
               amcId: amc._id,
               fundName: fundInfo.mf_fund.name,
               schemeName: fundInfo.mf_scheme.name,
+              amfiId: fundInfoV1.amfi_code || "",
               isin: fund.isin,
               category: fund.category,
               subCategory: fund.subCategory,
