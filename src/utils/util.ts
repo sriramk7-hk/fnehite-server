@@ -6,9 +6,19 @@ import { AddPreloadedBundleMutualFunds, AddPreloadedIndividualMutualFunds } from
 async function InitializeServer() {
 	try {
 
-		await AddPreloadedAMCs()
-		await AddPreloadedIndividualMutualFunds()
-		await AddPreloadedBundleMutualFunds()
+
+		// ===========================================================================
+		
+		// await AddPreloadedAMCs()
+		// await AddPreloadedIndividualMutualFunds()
+		// await AddPreloadedBundleMutualFunds()
+
+		// ===========================================================================
+
+
+
+
+
 
 		// console.log("Fetching States...")
 		// let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_AMC_INFORMATION)
