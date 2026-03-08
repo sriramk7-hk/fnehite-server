@@ -27,10 +27,32 @@ const ENDPOINTS = {
 	GET_STATES: "/api/onb/states",
 	GET_COUNTRIES: "/api/onb/countries",
 	GET_AMC_INFORMATION: `/api/oms/amcs`,
+	
 	GET_PINCODE_INFORMATION: (pincode: string) => `/api/onb/pincodes/${pincode}`,
 	GET_IFSC_INFORMATION: (ifsc: string) => `/api/onb/ifsc_codes/${ifsc}`,
 	GET_FUND_INFORMATION: (isin: string) => `/${ENDPOINT_VERSION}/mf_scheme_plans/cybrillapoa/${isin}?expand=mf_scheme,mf_fund`,
-	GET_FUND_INFORMATION_V1: (isin: string) => `/api/oms/fund_schemes/${isin}`
+	GET_FUND_INFORMATION_V1: (isin: string) => `/api/oms/fund_schemes/${isin}`,
+
+	CREATE_INVESTOR_PROFILE: `/${ENDPOINT_VERSION}/investor_profiles`,
+	UPDATE_INVESTOR_PROFILE: (id: string) => `/${ENDPOINT_VERSION}/investor_profiles/${id}`,
+
+	CREATE_BANK_ACCOUNT: `/${ENDPOINT_VERSION}/bank_accounts`,
+	UPDATE_BANK_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/bank_accounts/${id}`,
+	
+	CREATE_ADDRESS: `/${ENDPOINT_VERSION}/addresses`,
+	UPDATE_ADDRESS: (id: string) => `/${ENDPOINT_VERSION}/addresses/${id}`,
+
+	CREATE_PHONE_NUMBER: `/${ENDPOINT_VERSION}/phone_numbers`,
+	UPDATE_PHONE_NUMBER: (id: string) => `/${ENDPOINT_VERSION}/phone_numbers/${id}`,
+
+	CREATE_EMAIL_ADDRESS: `/${ENDPOINT_VERSION}/email_addresses`,
+	UPDATE_EMAIL_ADDRESS: (id: string) => `/${ENDPOINT_VERSION}/email_addresses/${id}`,
+
+	CREATE_DEMAT_ACCOUNT: `/${ENDPOINT_VERSION}/demat_accounts`,
+	UPDATE_DEMAT_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/demat_accounts/${id}`,
+
+	CREATE_MF_INVESTMENT_ACCOUNT: `/${ENDPOINT_VERSION}/mf_investment_accounts`,
+	UPDATE_MF_INVESTMENT_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/mf_investment_accounts/${id}`
 }
 
 const POA_ENDPOINTS = {

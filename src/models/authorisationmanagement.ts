@@ -13,7 +13,7 @@ const AuthorisationSchema = new mongoose.Schema({
     password: { type: String, required: true },
     profileId: { type: String, ref: constants.RELATIONAL_DB_NAMES.PROFILES },
     refereshToken: { type: String },
-    userType: { type: String },
+    userType: { type: String, enum: [constants.RELATIONAL_DB_NAMES.USERS, constants.RELATIONAL_DB_NAMES.MEMBERS], required: true },
     userInfo: { type: mongoose.Schema.Types.ObjectId, refPath: 'userType', required: true }
 }, { timestamps: true })
 

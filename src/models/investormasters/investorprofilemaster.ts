@@ -1,5 +1,6 @@
 import DB from "../../utils/db";
 import { INVESTOR_TYPE, TAX_STATUS, POLITICALLY_EXPOSED, EMPLOYMENT_STATUS, INVESTING_EXPERIENCE, OCCUPATION, INCOME_SLAB, WEALTH_SOURCE, INVESTING_TIME_LINE, RISK_TOLERANCE } from "../../enums/investormasters";
+import constants from "../../constants";
 
 const mongoose = DB.getInstance();
 
@@ -15,6 +16,8 @@ const InvestorProfileSchema = new mongoose.Schema({
             return d
         }
     } },
+    userType: { type: String, enum: [constants.RELATIONAL_DB_NAMES.USERS, constants.RELATIONAL_DB_NAMES.MEMBERS], required: true },
+    userInfo: { type: mongoose.Schema.Types.ObjectId, refPath: 'userType', required: true },
     occupation: { type: String, required: false, enum: Object.values(OCCUPATION) },
     pan: { type: String, required: false },
     guardianName: { type: String, required: false },

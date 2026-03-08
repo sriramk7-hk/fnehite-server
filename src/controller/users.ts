@@ -19,6 +19,8 @@ const CreateUser = async (req: express.Request, res: express.Response, next: exp
     
     let user = await createUser({ userName: b.userName, email: b.email })
     let profile = await createProfile(profileConstants.ADMIN_PROFILE)
+
+    
     await createAuthorisation({ userId: b.email, password: b.password, userInfo: user._id, userType: constants.RELATIONAL_DB_NAMES.USERS, profileId: profile._id })
     
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS })

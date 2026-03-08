@@ -9,7 +9,7 @@ async function InitializeServer() {
 
 		// ===========================================================================
 		
-		// await AddPreloadedAMCs()
+		await AddPreloadedAMCs()
 		// await AddPreloadedIndividualMutualFunds()
 		// await AddPreloadedBundleMutualFunds()
 
