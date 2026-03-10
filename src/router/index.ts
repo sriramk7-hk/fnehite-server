@@ -6,6 +6,7 @@ import passportHelper from "../utils/passport";
 import masterData from "./master-data";
 import preverification from "./preverification";
 import mutualfunds from "./mutual-funds"
+import investor from "./investor";
 
 const WITH_TOKEN = (JWTpassportInstance: passport.PassportStatic): express.Router => {
     const router = express.Router()
@@ -13,6 +14,7 @@ const WITH_TOKEN = (JWTpassportInstance: passport.PassportStatic): express.Route
     users(router)
     preverification.WITH_TOKEN(router)
     mutualfunds.WITH_TOKEN(router)
+    investor.WITH_TOKEN(router)
     return router;
 }
 

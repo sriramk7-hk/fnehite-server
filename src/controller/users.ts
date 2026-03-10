@@ -7,6 +7,7 @@ import { AppError } from "../utils/error-handler";
 import constants from "../constants";
 import profileConstants from "../constants/profile";
 import * as AuthType from "../types/auth"
+import { InitializeInvestorProfile } from "../logic/users";
 
 const CreateUser = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const b = req.body
@@ -17,10 +18,10 @@ const CreateUser = async (req: express.Request, res: express.Response, next: exp
         return;
     }
     
-    let user = await createUser({ userName: b.userName, email: b.email })
+    let user = await createUser({ userName: `${b.firstName} ${b.lastName}`, email: b.email })
     let profile = await createProfile(profileConstants.ADMIN_PROFILE)
 
-    
+    await InitializeInvestorProfile({ ...b, _id: user._id });
     await createAuthorisation({ userId: b.email, password: b.password, userInfo: user._id, userType: constants.RELATIONAL_DB_NAMES.USERS, profileId: profile._id })
     
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS })

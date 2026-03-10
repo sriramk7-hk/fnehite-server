@@ -7,11 +7,26 @@ import { AppError } from "../utils/error-handler";
 import constants from "../constants";
 import profileConstants from "../constants/profile";
 import * as AuthType from "../types/auth"
+import { isMinor } from "../utils/util";
+import { InitializeInvestorProfileMember } from "../logic/users";
+import { getProfileByUserId } from "../models/investormasters/investorprofilemaster";
 
 const CreateMember = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const b = req.body
-    let { id: parentId } = req.user as AuthType.UserType;
-    let member = await createMember({ userName: b.userName, email: b.email, parentId })
+    let { userInfoId: parentId } = req.user as AuthType.UserType;
+
+     if (!isMinor(b.birthday)) {
+        next(new AppError("Only minors can be added as members", HttpStatus.BAD_REQUEST));
+        return;
+    }
+
+    let member = await createMember({ userName: `${b.firstName} ${b.lastName}`, parentId })
+    let gaurdian = await getProfileByUserId(parentId)
+    await InitializeInvestorProfileMember({ ...b, _id: member._id, 
+        guardianName: gaurdian ? gaurdian.name : undefined,
+        guardianBirthday: gaurdian ? gaurdian.dateOfBirth : undefined,
+        guardianPan: gaurdian ? gaurdian.pan : undefined
+     });
 
     // TO-DO: When Login Functionality is implemented
     // let profile = await createProfile(profileConstants.MEMBER)

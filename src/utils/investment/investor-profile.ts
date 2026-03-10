@@ -1,52 +1,48 @@
 import { FintechPrimitivesServiceClient } from "../axios";
 import fintechPrimitives from "../../constants/fintech-primitives";
-import { z } from "zod";
 import { GENDER } from "../../enums/investormasters";
 
-const InvestorProfileSchema = z.object({
-  investor_name: z.string().min(1),
-  investor_type: z.string().optional(),
-  pan: z.string().optional(),
-  email: z.string().optional(),
-  phone: z.string().min(6).optional(),
-  dob: z.string().optional(), 
-  gender: z.enum([GENDER.MALE, GENDER.FEMALE]).optional(),
-  address: z.any().optional(),
-  bank_account: z.any().optional(),
-});
 
-type InvestorProfile = z.infer<typeof InvestorProfileSchema>;
+async function createInvestorProfile(payload: any) {
 
-async function createInvestorProfile(payload: unknown) {
-  const parsed = InvestorProfileSchema.parse(payload);
+  try {
 
-  const res = await FintechPrimitivesServiceClient.post(
-    fintechPrimitives.ENDPOINTS.CREATE_INVESTOR_PROFILE,
-    parsed
-  );
+    console.log(payload)
+    const res = await FintechPrimitivesServiceClient.post(
+      fintechPrimitives.ENDPOINTS.CREATE_INVESTOR_PROFILE,
+      { ...payload }
+    );
 
-  if (res && res.data) {
-    return res.data;
+    console.log("Response from creating investor profile:", res?.data);
+
+    if (res && res.data) {
+      return res.data;
+    }
+  } catch (error: any) {
+    console.error("Error creating investor profile:", error.response?.data || error.message || error, error.response?.data?.error?.errors);
+    throw new Error("Failed to create investor profile");
   }
 
-  throw new Error("Unexpected response from fintech primitives when creating investor profile");
 }
 
-async function updateInvestorProfile(id: string, payload: unknown) {
-  if (!id) throw new Error("Missing investor profile id");
+async function updateInvestorProfile(id: string, payload: any) {
 
-  const parsed = InvestorProfileSchema.partial().parse(payload);
 
-  const res = await FintechPrimitivesServiceClient.put(
-    fintechPrimitives.ENDPOINTS.UPDATE_INVESTOR_PROFILE(id),
-    parsed
-  );
+  try {
+    if (!id) throw new Error("Missing investor profile id");
 
-  if (res && res.data) {
-    return res.data;
+    const res = await FintechPrimitivesServiceClient.put(
+      fintechPrimitives.ENDPOINTS.UPDATE_INVESTOR_PROFILE(id),
+      { ...payload }
+    );
+
+    if (res && res.data) {
+      return res.data;
+    }
+  } catch (error: any) {
+    console.error("Error updating investor profile:", error.response?.data || error.message || error);
+    throw new Error("Failed to updating investor profile");
   }
-
-  throw new Error("Unexpected response from fintech primitives when updating investor profile");
 }
 
 export { createInvestorProfile, updateInvestorProfile };

@@ -1,21 +1,18 @@
 import DB from "../../utils/db";
 import { INVESTOR_TYPE, TAX_STATUS, POLITICALLY_EXPOSED, EMPLOYMENT_STATUS, INVESTING_EXPERIENCE, OCCUPATION, INCOME_SLAB, WEALTH_SOURCE, INVESTING_TIME_LINE, RISK_TOLERANCE } from "../../enums/investormasters";
 import constants from "../../constants";
+import { formatISODate } from "../../utils/util";
+import MembersModal from "../members"
+import UserModal from "../users";
 
 const mongoose = DB.getInstance();
 
 const InvestorProfileSchema = new mongoose.Schema({
     investorProfileId: { type: String, required: false, unique: true },
     investoryType: { type: String, required: false, default: INVESTOR_TYPE },
-    taxStatus: { type: String, required: true, enum: Object.values(TAX_STATUS) },
+    taxStatus: { type: String, required: false, enum: Object.values(TAX_STATUS), default: TAX_STATUS.RESIDENT_INDIVIDUAL },
     name: { type: String, required: true },
-    dateOfBirth: { type: Date, required: true, set: (d: any) => {
-        if (d instanceof Date) {
-            return d.toISOString().split('T')[0];
-        } else {
-            return d
-        }
-    } },
+    dateOfBirth: { type: Date, required: true, set: (d: any) => d instanceof Date ? formatISODate(d) : d },
     userType: { type: String, enum: [constants.RELATIONAL_DB_NAMES.USERS, constants.RELATIONAL_DB_NAMES.MEMBERS], required: true },
     userInfo: { type: mongoose.Schema.Types.ObjectId, refPath: 'userType', required: true },
     occupation: { type: String, required: false, enum: Object.values(OCCUPATION) },
@@ -41,3 +38,28 @@ const InvestorProfileSchema = new mongoose.Schema({
 
 const investorProfileModal = mongoose.model('investorprofile', InvestorProfileSchema);
 export default investorProfileModal;
+
+export const createProfile = async (profileObj: Record<string, any>) => {
+    let profile = await investorProfileModal.create(profileObj)
+    return profile;
+}
+
+export const getProfileByUserId = async (userId: string) => {
+    let profile = await investorProfileModal.findOne({ userInfo: DB.getObjectId(userId) })
+    return profile;
+}
+
+export const getProfileById = async (id: string) => {
+    let profile = await investorProfileModal.findOne({ _id: DB.getObjectId(id) })
+    return profile;
+}
+
+export const getInvestorProfiles = async (id: string) => {
+    let user = await UserModal.findOne({ _id: id })
+    let members = await MembersModal.find({ parentId: id })
+
+    let investorIds = [user ? user._id : null, ...members.map(member => member._id)].filter((val) => val !== null);
+    let investors = await investorProfileModal.find({ userInfo: { $in: investorIds } }).populate({ path: "userInfo" })
+
+    return [...investors]
+}

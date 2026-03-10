@@ -14,3 +14,18 @@ const PhoneNumberMasterSchema = new mongoose.Schema({
 
 const phoneNumberMasterModal = mongoose.model('phonenumber', PhoneNumberMasterSchema);
 export default phoneNumberMasterModal;
+
+export const createPhoneNumberMaster = async (phoneNumberMasterObj: Record<string, any>) => {
+    let phoneNumberMaster = await phoneNumberMasterModal.create(phoneNumberMasterObj)
+    return phoneNumberMaster;
+}
+
+export const getPhoneNumberMasterByPhoneNumber = async (phoneNumber: string) => {
+    let phoneNumberMaster = await phoneNumberMasterModal.findOne({ phoneNumber })
+    return phoneNumberMaster
+}
+
+export const getPhoneNumberMasterByInvestorProfileId = async (investorProfileId: string) => {
+    let phoneNumberMasters = await phoneNumberMasterModal.find({ investorProfileId })
+    return phoneNumberMasters
+}

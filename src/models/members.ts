@@ -3,6 +3,7 @@ import paginate from "mongoose-paginate-v2"
 import { z } from "zod";
 import constants from "../constants";
 import * as STATUS from "../enums/status";
+import { GENDER } from "../enums/investormasters";
 
 const mongoose = DB.getInstance();
 const STATUS_VALUES = Object.values(STATUS.USER_MEMBER_STATUS)
@@ -11,15 +12,12 @@ const MembersSchema = new mongoose.Schema({
     userName: { type: String, required: true },
     profileImage: { type: String },
     email: { type: String },
-    parentId: { type: String },
+    parentId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.USERS },
     status: { 
         type: String,
         enum: STATUS_VALUES,
         default: STATUS.USER_MEMBER_STATUS.ACTIVE
     },
-    identificationDocument: {
-        aadharNumber: String
-    }
     
 }, { timestamps: true })
 
@@ -51,8 +49,12 @@ export const getMemberInfoById = async (_id: string) => {
 
 export const CreateMemberValidateSchema = z.object({
   body: z.object({ 
-    userName: z.string().min(5, 'Please provide valid Username.'),
-    email: z.email('Please provide a valid email format.').optional()
+    firstName: z.string().min(2, 'Please provide a valid first name.'),
+    lastName: z.string().min(2, 'Please provide a valid last name.'),
+    birthday: z.string().min(10, 'Please provide a valid birthday.'),
+    gender: z.string().refine((v) => Object.values(GENDER).includes(v as any), { message: 'Please provide a valid gender.' }),
+    pan: z.string().min(10, 'Please provide a valid PAN number.'),
+    aadhaarLastFour: z.string().length(4, 'Please provide the last four digits of your Aadhaar number.')
   }),
   query: z.object({}).optional(),
   params: z.object({}).optional(),

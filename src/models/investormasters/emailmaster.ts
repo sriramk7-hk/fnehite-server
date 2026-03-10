@@ -13,3 +13,18 @@ const EmailMasterSchema = new mongoose.Schema({
 
 const emailMasterModal = mongoose.model('email', EmailMasterSchema);
 export default emailMasterModal;
+
+export const createEmailMaster = async (emailMasterObj: Record<string, any>) => {
+    let emailMaster = await emailMasterModal.create(emailMasterObj)
+    return emailMaster;
+}
+
+export const getEmailMasterByEmail = async (email: string) => {
+    let emailMaster = await emailMasterModal.findOne({ email })
+    return emailMaster
+}
+
+export const getEmailMasterByInvestorProfileId = async (investorProfileId: string) => {
+    let emailMasters = await emailMasterModal.find({ investorProfileId })
+    return emailMasters
+}

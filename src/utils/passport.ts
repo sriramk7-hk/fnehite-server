@@ -3,6 +3,7 @@ import passport, { use } from 'passport';
 import { Request, Response, NextFunction } from 'express';
 import HttpStatus from 'http-status';
 import { AppError } from './error-handler';
+import authorisation from '../models/authorisationmanagement';
 
 import { Strategy as JwtStrategy, ExtractJwt, StrategyOptions } from 'passport-jwt';
 
@@ -28,11 +29,11 @@ const init = (passport: passport.PassportStatic) => {
 
     passport.use(new JwtStrategy(opts, async (jwt_payload: AccessTokenPayload, done) => {
         try {
-
-            const user = { id: jwt_payload.user, is_active: true }; 
+            const user = await authorisation.findOne({ _id: jwt_payload.user });
 
             if (user) {
-                return done(null, user);
+                let userInfo = { id: jwt_payload.user, is_active: true, userInfoId: user.userInfo }
+                return done(null, userInfo);
             } else {
                 return done(null, false, "User found in token but not in record");
             }

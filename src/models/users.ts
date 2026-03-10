@@ -4,6 +4,7 @@ import paginate from "mongoose-paginate-v2"
 import { z } from "zod";
 import { PASSWORD_VALIDATION } from "../middleware/zod-validate";
 import constants from "../constants";
+import { GENDER } from "../enums/investormasters";
 
 const mongoose = DB.getInstance();
 const STATUS_VALUES = Object.values(STATUS.USER_MEMBER_STATUS)
@@ -13,9 +14,6 @@ const UserSchema = new mongoose.Schema({
     profileImage: { type: String },
     email: { type: String, required: true },
     status: { type: String, enum: STATUS_VALUES, default: STATUS.USER_MEMBER_STATUS.ACTIVE },
-    identificationDocument: {
-        aadharNumber: String
-    }
 }, { timestamps: true })
 
 UserSchema.plugin(paginate)
@@ -45,8 +43,22 @@ export const getUserInfoById = async (_id: string) => {
 
 export const CreateUserValidateSchema = z.object({
   body: z.object({ 
-    userName: z.string().min(5, 'Please provide valid Username.'),
-    email: z.email('Please provide a valid email format.'),
+    firstName: z.string().min(2, 'Please provide a valid first name.'),
+    lastName: z.string().min(2, 'Please provide a valid last name.'),
+    email: z.string().email('Please provide a valid email format.'),
+    mobileNumber: z.string().min(10, 'Please provide a valid mobile number.'),
+    birthday: z.string().min(10, 'Please provide a valid birthday.'),
+    gender: z.string().refine((v) => Object.values(GENDER).includes(v as any), { message: 'Please provide a valid gender.' }),
+    employmentStatus: z.string().min(2, 'Please provide a valid employment status.'),
+    occupation: z.string().min(2, 'Please provide a valid occupation.'),
+    wealthSource: z.string().min(2, 'Please provide a valid wealth source.'),
+    annualIncome: z.string().min(2, 'Please provide a valid annual income.'),
+    politicallyExposed: z.string().min(2, 'Please provide a valid politically exposed status.'),
+    investingExperience: z.string().min(2, 'Please provide a valid investing experience.'),
+    investingTimeline: z.string().min(2, 'Please provide a valid investing timeline.'),
+    riskTolerance: z.string().min(2, 'Please provide a valid risk tolerance.'),
+    pan: z.string().min(10, 'Please provide a valid PAN number.'),
+    aadhaarLastFour: z.string().length(4, 'Please provide the last four digits of your Aadhaar number.'),
     password: PASSWORD_VALIDATION
   }),
   query: z.object({}).optional(),

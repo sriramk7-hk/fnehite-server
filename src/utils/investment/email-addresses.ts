@@ -1,30 +1,22 @@
 import { FintechPrimitivesServiceClient } from "../axios";
 import fintechPrimitives from "../../constants/fintech-primitives";
-import { z } from "zod";
 
-const EmailSchema = z.object({
-  investorProfileId: z.string().min(1),
-  email: z.string().email(),
-  type: z.string().optional(),
-  is_verified: z.boolean().optional(),
-});
-
-async function createEmailAddress(payload: unknown) {
-  const parsed = EmailSchema.parse(payload);
+async function createEmailAddress(payload: any) {
+  
   const res = await FintechPrimitivesServiceClient.post(
     fintechPrimitives.ENDPOINTS.CREATE_EMAIL_ADDRESS,
-    parsed
+    {...payload}
   );
   if (res && res.data) return res.data;
   throw new Error("Unexpected response from fintech primitives when creating email address");
 }
 
-async function updateEmailAddress(id: string, payload: unknown) {
+async function updateEmailAddress(id: string, payload: any) {
   if (!id) throw new Error("Missing email address id");
-  const parsed = EmailSchema.partial().parse(payload);
+  
   const res = await FintechPrimitivesServiceClient.put(
     fintechPrimitives.ENDPOINTS.UPDATE_EMAIL_ADDRESS(id),
-    parsed
+    { ...payload }
   );
   if (res && res.data) return res.data;
   throw new Error("Unexpected response from fintech primitives when updating email address");
