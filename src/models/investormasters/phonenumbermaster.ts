@@ -5,7 +5,7 @@ const mongoose = DB.getInstance();
 
 const PhoneNumberMasterSchema = new mongoose.Schema({
     phoneNumberMasterId: { type: String, required: false, unique: true },
-    investorProfileId: { type: String, required: true },
+    investorProfileId: { type: mongoose.Schema.Types.ObjectId, required: true },
     phoneNumber: { type: String, required: true },
     isd: { type: String, required: true, default: DEFAULT_ISD },
     isVerified: { type: Boolean, required: false, default: false },

@@ -1,6 +1,7 @@
 import { FintechPrimitivesServiceClient } from "./axios"
 import fintechPrimitives from "../constants/fintech-primitives"
 import redisClient from "./redis"
+import { logger } from "./logger"
 
 async function getCountries() {
 	let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_COUNTRIES)
@@ -61,26 +62,34 @@ async function getPincodeInformation(pincode: string) {
 }
 
 async function getIFSCInformation(ifsc: string) {
-	let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_IFSC_INFORMATION(ifsc))
+	try {
 
-	let ifscData = {
-		ifscCode: "", micrCode: "", branchName: "", branchAddress: "", bankName: "", contact: "",
-		city: "", district: "", state: ""
+		let res = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_IFSC_INFORMATION(ifsc))
+
+		let ifscData = {
+			ifscCode: "", micrCode: "", branchName: "", branchAddress: "", bankName: "", contact: "",
+			city: "", district: "", state: ""
+		}
+
+		console.log("IFSC Information Response:", res.data);
+
+		if (res.data && res.data.ifsc_code) {
+			ifscData.ifscCode = res.data.ifsc_code;
+			ifscData.micrCode = res.data.micr_code;
+			ifscData.branchName = res.data.branch_name;
+			ifscData.branchAddress = res.data.branch_address;
+			ifscData.bankName = res.data.bank_name;
+			ifscData.contact = res.data.contact;
+			ifscData.city = res.data.city;
+			ifscData.district = res.data.district;
+			ifscData.state = res.data.state;
+		}
+
+		return ifscData;
+	} catch (error: any) {
+		logger.error("Error Fetching IFSC information:", error.response?.data || error.message || error, error.response?.data?.error?.errors);
+    	throw new Error("Failed to fetch IFSC information");
 	}
-
-	if (res.data && res.data.ifsc_code) {
-		ifscData.ifscCode = res.data.ifsc_code;
-		ifscData.micrCode = res.data.micr_code;
-		ifscData.branchName = res.data.branch_name;
-		ifscData.branchAddress = res.data.branch_address;
-		ifscData.bankName = res.data.bank_name;
-		ifscData.contact = res.data.contact;
-		ifscData.city = res.data.city;
-		ifscData.district = res.data.district;
-		ifscData.state = res.data.state;
-	}
-
-	return ifscData;
 }
 
 async function getAMCs() {

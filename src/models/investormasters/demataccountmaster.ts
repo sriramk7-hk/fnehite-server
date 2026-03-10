@@ -4,7 +4,7 @@ const mongoose = DB.getInstance();
 
 const DematAccountMasterSchema = new mongoose.Schema({
     dematAccountMasterId: { type: String, required: false, unique: true },
-    investorProfileId: { type: String, required: true },
+    investorProfileId: { type: mongoose.Schema.Types.ObjectId, required: true },
     depositoryParticipantName: { type: String, required: false },
     depositoryParticipantId: { type: String, required: true },
     beneficiaryOwnerName: { type: String, required: false },

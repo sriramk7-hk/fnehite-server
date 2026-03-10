@@ -5,7 +5,7 @@ const mongoose = DB.getInstance();
 
 const EmailMasterSchema = new mongoose.Schema({
     emailMasterId: { type: String, required: false, unique: true },
-    investorProfileId: { type: String, required: true },
+    investorProfileId: { type: mongoose.Schema.Types.ObjectId, required: true },
     email: { type: String, required: true },
     isVerified: { type: Boolean, required: false, default: false },
     belongsTo: { type: String, required: false, enum: Object.values(BELONGS_TO) },

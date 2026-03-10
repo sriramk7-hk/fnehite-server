@@ -5,9 +5,21 @@ const mongoose = DB.getInstance();
 
 const InvestmentAccountMasterSchema = new mongoose.Schema({
   investaccountMasterId: { type: String, required: false, unique: true },
-  investorProfileId: { type: String, required: true },
+  investorProfileId: { type: mongoose.Schema.Types.ObjectId, required: true },
   holdingPattern: { type: String, required: false, default: INVESTOR_HOLDING_TYPE.SINGLE, enum: Object.values(INVESTOR_HOLDING_TYPE) },
 }, { timestamps: true })
 
 const InvestmentAccountMaster = mongoose.model("investmentaccount", InvestmentAccountMasterSchema);
 export default InvestmentAccountMaster;
+
+const createInvestmentAccountMaster = async (investmentAccountObj: Record<string, any>) => {
+    let investmentAccount = await InvestmentAccountMaster.create(investmentAccountObj)
+    return investmentAccount;
+}
+
+const getInvestmentAccountByInvestorProfile = async (investorProfileId: string) => {
+    let investmentAccounts = await InvestmentAccountMaster.findOne({ investorProfileId })
+    return investmentAccounts;
+}
+
+export { createInvestmentAccountMaster, getInvestmentAccountByInvestorProfile }

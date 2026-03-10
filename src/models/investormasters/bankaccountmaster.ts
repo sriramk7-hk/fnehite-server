@@ -1,14 +1,15 @@
 import DB from "../../utils/db";
 import { TYPE_OF_BANK_ACCOUNT } from "../../enums/investormasters";
+import z from "zod";
 
 const mongoose = DB.getInstance();
 
 const BankAccountMasterSchema = new mongoose.Schema({
     bankAccountMasterId: { type: String, required: false, unique: true },
-    investorProfileId: { type: String, required: true },
+    investorProfileId: { type: mongoose.Schema.Types.ObjectId, required: true },
     primaryAccountHolderName: { type: String, required: true },
     accountNumber: { type: String, required: true },
-    typeOfAccount: { type: String, required: true, enum: Object.values(TYPE_OF_BANK_ACCOUNT) },
+    typeOfAccount: { type: String, required: false, enum: Object.values(TYPE_OF_BANK_ACCOUNT), default: TYPE_OF_BANK_ACCOUNT.SAVINGS },
     ifscCode: { type: String, required: true },
     bankName: { type: String, required: false },
     branchName: { type: String, required: false },
@@ -23,3 +24,41 @@ const BankAccountMasterSchema = new mongoose.Schema({
 
 const bankAccountMasterModal = mongoose.model('bankaccount', BankAccountMasterSchema);
 export default bankAccountMasterModal;
+
+export const CreateBankAccountValidateSchema = z.object({
+  body: z.object({
+    investorprofileId: z.string().min(2, 'Please provide a valid investor profile ID.'),
+    bankaccountObj: z.object({
+        primaryAccountHolderName: z.string().min(2, 'Please provide a valid account holder name.'),
+        accountNumber: z.string().min(2, 'Please provide a valid account number.'),
+        ifscCode: z.string().min(2, 'Please provide a valid IFSC code.'),
+        bankName: z.string().min(2, 'Please provide a valid bank name.'),
+        branchName: z.string().min(2, 'Please provide a valid branch name.')
+    })
+  }),
+  query: z.object({}).optional(),
+  params: z.object({}).optional(),
+});
+
+
+async function createBankAccountMaster(bankAccountObj: Record<string, any>) {
+    let bankAccount = await bankAccountMasterModal.create(bankAccountObj)
+    return bankAccount;
+}
+
+async function getBankAccounts() {
+    let bankAccounts = await bankAccountMasterModal.find({ })
+    return bankAccounts;
+}
+
+async function getBankAccountsByInvestorProfile(investorProfileId: string) {
+    let bankAccounts = await bankAccountMasterModal.find({ investorProfileId })
+    return bankAccounts;
+}
+
+async function updateBankAccountMaster(bankId: string, updateObj: Record<string, any>) {
+    let updatedBankAccount = await bankAccountMasterModal.findOneAndUpdate({ _id: bankId }, updateObj, { new: true })
+    return updatedBankAccount;
+}
+
+export { createBankAccountMaster, getBankAccountsByInvestorProfile, updateBankAccountMaster, getBankAccounts };

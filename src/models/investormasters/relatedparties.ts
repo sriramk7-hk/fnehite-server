@@ -5,7 +5,7 @@ const mongoose = DB.getInstance();
 
 const RelatedPartiesSchema = new mongoose.Schema({
     relatedPartyId: { type: String, required: false, unique: true },
-    investorProfileId: { type: String, required: true },
+    investorProfileId: { type: mongoose.Schema.Types.ObjectId, required: true },
     name: { type: String, required: true },
     relationship: { type: String, required: true, enum: Object.values(RELATIONSHIP) },
     dateOfBirth: { type: String, required: false },

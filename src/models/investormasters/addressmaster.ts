@@ -5,7 +5,7 @@ const mongoose = DB.getInstance();
 
 const AddressMasterSchema = new mongoose.Schema({
     addressMasterId: { type: String, required: false, unique: true },
-    investorProfileId: { type: String, required: true },
+    investorProfileId: { type: mongoose.Schema.Types.ObjectId, required: true },
     addressLine1: { type: String, required: true },
     addressLine2: { type: String, required: false },
     addressLine3: { type: String, required: false },

@@ -33,7 +33,7 @@ const GetIFSCInformation = async (req: express.Request, res: express.Response, n
     const ifsc = req.params.ifsc as string
     const ifscInformation = await getIFSCInformation(ifsc)
     
-    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, data: {ifscInformation} });
+    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, ifscInformation });
 }
 
 export { GetCountries, GetStates, GetAMCs, GetPinCodeInformation, GetIFSCInformation }

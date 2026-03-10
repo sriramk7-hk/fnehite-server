@@ -51,6 +51,7 @@ const ENDPOINTS = {
 	CREATE_DEMAT_ACCOUNT: `/${ENDPOINT_VERSION}/demat_accounts`,
 	UPDATE_DEMAT_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/demat_accounts/${id}`,
 
+	GET_MF_INVESTMENT_ACCOUNT_BY_ID: (mfInvestmentId: string) => `/${ENDPOINT_VERSION}/mf_investment_accounts${mfInvestmentId}`,
 	CREATE_MF_INVESTMENT_ACCOUNT: `/${ENDPOINT_VERSION}/mf_investment_accounts`,
 	UPDATE_MF_INVESTMENT_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/mf_investment_accounts/${id}`
 }
