@@ -112,6 +112,7 @@ const InitializeInvestorProfileMember = async (memberObj: Record<string, any>) =
             await createProfile({
                 investorProfileId: resInvestorProfile.id,
                 name: `${memberObj.firstName} ${memberObj.lastName}`,
+                taxStatus: TAX_STATUS.RESIDENT_MINOR,
                 dateOfBirth: new Date(memberObj.birthday),
                 userType: constants.RELATIONAL_DB_NAMES.MEMBERS,
                 userInfo: memberObj._id,
