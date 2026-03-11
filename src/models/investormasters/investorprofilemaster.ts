@@ -36,7 +36,7 @@ const InvestorProfileSchema = new mongoose.Schema({
     isKycVerified: { type: Boolean, required: false, default: false },
 }, { timestamps: true })
 
-const investorProfileModal = mongoose.model('investorprofile', InvestorProfileSchema);
+const investorProfileModal = mongoose.model(constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE, InvestorProfileSchema);
 export default investorProfileModal;
 
 export const createProfile = async (profileObj: Record<string, any>) => {

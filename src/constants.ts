@@ -14,7 +14,13 @@ const RELATIONAL_DB_NAMES = {
     PROFILES: "profiles",
     MEMBERS: "members",
     FUNDS: "mutualfund",
-    AMCS: "amc"
+    INVESTOR_PROFILE: "investorprofile",
+    TRANSACTIONS: "transactions",
+    PAYMENTS: "payments",
+    BANK_ACCOUNTS: "bankaccount",
+    AMCS: "amc",
+    ORDERS: "order",
+    MANDATES: "mandates"
 }
 
 const ERROR_TYPES = {

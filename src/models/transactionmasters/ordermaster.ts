@@ -1,0 +1,30 @@
+import DB from "../../utils/db";
+import paginate from "mongoose-paginate-v2"
+import constants from "../../constants";
+import { logger } from "../../utils/logger"
+import { ORDER_TYPE, MF_PURCHASES_STATUS, ORDER_STATUS } from "../../enums/transaction";
+
+const mongoose = DB.getInstance();
+const ObjectId = mongoose.Types.ObjectId;
+
+const OrderSchema = new mongoose.Schema({
+    investorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE },
+    orderType: { type: String, enum: Object.values(ORDER_TYPE) },
+    bundleId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, default: null },
+    totalAmount: { type: mongoose.Schema.Types.Decimal128 },
+    status: { type: String, enum: Object.values(ORDER_STATUS) },
+    items: [{
+        fundId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS },
+        amount: { type: mongoose.Schema.Types.Decimal128 },
+        weightage: { type: mongoose.Schema.Types.Decimal128 },
+        status: { type: String, enum: Object.values(MF_PURCHASES_STATUS) },
+        transactionId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.TRANSACTIONS }
+    }],
+    paymentId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.PAYMENTS },
+    placedAt: { type: Date, default: Date.now }
+}, { timestamps: true })
+
+OrderSchema.plugin(paginate)
+
+const OrderModel = mongoose.model(constants.RELATIONAL_DB_NAMES.ORDERS, OrderSchema);
+export default OrderModel

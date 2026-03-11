@@ -1,6 +1,7 @@
 import DB from "../../utils/db";
 import { TYPE_OF_BANK_ACCOUNT } from "../../enums/investormasters";
 import z from "zod";
+import constants from "../../constants"
 
 const mongoose = DB.getInstance();
 
@@ -22,7 +23,7 @@ const BankAccountMasterSchema = new mongoose.Schema({
     isVerified: { type: Boolean, required: false, default: false },
 }, { timestamps: true })
 
-const bankAccountMasterModal = mongoose.model('bankaccount', BankAccountMasterSchema);
+const bankAccountMasterModal = mongoose.model(constants.RELATIONAL_DB_NAMES.BANK_ACCOUNTS, BankAccountMasterSchema);
 export default bankAccountMasterModal;
 
 export const CreateBankAccountValidateSchema = z.object({
