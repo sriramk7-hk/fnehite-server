@@ -35,5 +35,27 @@ const transactionSchema = new mongoose.Schema({
 
 transactionSchema.plugin(paginate)
 
+transactionSchema.post('save', async function(doc) {
+  if (doc.status === TRANSACTION_STATUS.SUCCESS) {
+    const Holding = mongoose.model(constants.RELATIONAL_DB_NAMES.HOLDINGS);
+    
+    // Find the existing holding or create a new one
+    await Holding.findOneAndUpdate(
+      { investorId: doc.investorId, fundId: doc.fundId },
+      { 
+        $inc: { 
+          totalUnits: doc.units, 
+          investedAmount: doc.amount 
+        },
+        $set: { 
+          lastUpdatedNav: doc.nav,
+          lastNavDate: doc.allotmentDate 
+        }
+      },
+      { upsert: true, new: true }
+    );
+  }
+});
+
 const TransactionModel = mongoose.model(constants.RELATIONAL_DB_NAMES.TRANSACTIONS, transactionSchema);
 export default TransactionModel

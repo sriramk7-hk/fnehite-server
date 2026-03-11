@@ -20,7 +20,8 @@ const RELATIONAL_DB_NAMES = {
     BANK_ACCOUNTS: "bankaccount",
     AMCS: "amc",
     ORDERS: "order",
-    MANDATES: "mandates"
+    MANDATES: "mandates",
+    HOLDINGS: "holdings"
 }
 
 const ERROR_TYPES = {
