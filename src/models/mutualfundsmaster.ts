@@ -88,7 +88,7 @@ MutualFundMasterSchema.plugin(paginate)
 MutualFundMasterSchema.plugin(globalDecimalTransformer);
 ThresholdsSchema.plugin(globalDecimalTransformer);
 
-const mutualFundMasterModal = mongoose.model('mutualfund', MutualFundMasterSchema);
+const mutualFundMasterModal = mongoose.model(constants.RELATIONAL_DB_NAMES.FUNDS, MutualFundMasterSchema);
 export default mutualFundMasterModal;
 
 

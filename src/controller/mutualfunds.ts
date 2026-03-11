@@ -22,6 +22,8 @@ const GetBundleMutualFunds = async (req: express.Request, res: express.Response,
 
     let transformedFunds = TransformRawBundledMutualFundsData(funds);
 
+    console.log("Tran   sformed Bundle Funds: ", transformedFunds)
+
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, funds: transformedFunds })
 }
 

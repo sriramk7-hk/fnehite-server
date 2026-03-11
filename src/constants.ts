@@ -13,7 +13,7 @@ const RELATIONAL_DB_NAMES = {
     USERS: "users",
     PROFILES: "profiles",
     MEMBERS: "members",
-    FUNDS: "fund",
+    FUNDS: "mutualfund",
     AMCS: "amc"
 }
 

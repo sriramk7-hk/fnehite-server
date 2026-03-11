@@ -1,6 +1,7 @@
 
 import { TRANSACTION_TYPE } from "../enums/funds";
 import { fetchAUMData, fetchMultipleMutualFundsData } from "../utils/mutual-funds-analytics";
+import { FUND_SUB_CATEGORIES_NAME } from "../constants/funds";
 
 function getLumpsumObject(thresholds: any[]): any {
 	if (!Array.isArray(thresholds)) return null;
@@ -72,6 +73,10 @@ const TransformIndividualMutualFundData = async (data: any) => {
 const TransformRawBundledMutualFundsData = (data: any) => {
 	if (!Array.isArray(data)) return [];
 
+	console.log("Raw Bundle Data: ", data)
+
+	type FundSubCategoryKey = keyof typeof FUND_SUB_CATEGORIES_NAME;
+
 	return data.map((bundle: any) => {
 		// Group bundleConstituents by subCategory
 		const subCategoryMap: Record<string, any> = {};
@@ -82,7 +87,7 @@ const TransformRawBundledMutualFundsData = (data: any) => {
 			const subCategory = fund.subCategory || "Other";
 			if (!subCategoryMap[subCategory]) {
 				subCategoryMap[subCategory] = {
-					subCategory,
+					subCategory: FUND_SUB_CATEGORIES_NAME[subCategory as FundSubCategoryKey] || "Unknown",
 					percentage: 0,
 					items: []
 				};
@@ -91,7 +96,7 @@ const TransformRawBundledMutualFundsData = (data: any) => {
 			// Add fund info to items
 			subCategoryMap[subCategory].items.push({
 				isin: fund.isin,
-				name: fund.fundName,
+				name: fund.schemeName,
 				amcLogo: fund.amcId?.image || "",
 				percentage: constituent.percentage || 0,
 				lumpsum: getLumpsumObject(fund.thresholds),
