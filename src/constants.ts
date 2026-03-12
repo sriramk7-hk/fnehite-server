@@ -18,6 +18,7 @@ const RELATIONAL_DB_NAMES = {
     TRANSACTIONS: "transactions",
     PAYMENTS: "payments",
     BANK_ACCOUNTS: "bankaccount",
+    VERIFICATION_TRANSACTIONS: "verificationtransactions",
     AMCS: "amc",
     ORDERS: "order",
     MANDATES: "mandates",

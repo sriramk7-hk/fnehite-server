@@ -1,0 +1,137 @@
+import { CybrillaPOAGateWayServiceClient } from "../utils/axios";
+import fintechPrimitives from "../constants/fintech-primitives";
+import DB from "./db";
+import InvestorProfileModal from "../models/investormasters/investorprofilemaster";
+import BankAccountMasterModal from "../models/investormasters/bankaccountmaster";
+import { VERIFICATION_STATUS } from "../enums/verification";
+import { TYPE_OF_BANK_ACCOUNT } from "../enums/investormasters";
+
+async function createPreVerification(obj: any) {
+    // Accept either the full documented body structure, or a simplified object
+
+    // Only One Bank Accounts can be verified
+    const payload: Record<string, any> = {};
+
+    payload.investor_identifier = obj.investor_identifier || obj.pan || undefined;
+
+    if (obj.pan) payload.pan = { value: obj.pan };
+    if (obj.name) payload.name = { value: obj.name };
+    if (obj.dob) payload.date_of_birth = { value: obj.dob };
+
+    else if (obj.account_number || obj.ifsc) {
+        payload.bank_accounts = [{
+            value: {
+                account_number: obj.accountNumber,
+                ifsc_code: obj.ifsc,
+                account_type: TYPE_OF_BANK_ACCOUNT.SAVINGS
+            },
+            verify_manually_if_required: false
+        }];
+    }
+
+    const response = await CybrillaPOAGateWayServiceClient.post(fintechPrimitives.POA_ENDPOINTS.PRE_VERIFICATION, payload);
+    return response.data;
+}
+
+async function getPreVerification(preVerificationId: string) {
+    const path = `${fintechPrimitives.POA_ENDPOINTS.PRE_VERIFICATION}/${preVerificationId}`;
+    const response = await CybrillaPOAGateWayServiceClient.get(path);
+    return response.data;
+}
+
+export { createPreVerification, getPreVerification };
+
+function parsePreVerificationResponse(resp: any) {
+    const cybrillaId = resp?.id;
+    const overallStatus = resp?.status;
+    
+    // 1. PAN & KYC Detection
+    const panNode = resp?.pan;
+    const pan = {
+        value: panNode?.value,
+        status: panNode?.status,
+        isVerified: panNode?.status === VERIFICATION_STATUS.VERIFIED,
+        errorCode: panNode?.status === VERIFICATION_STATUS.FAILED ? panNode?.code : null,
+        errorReason: panNode?.status === VERIFICATION_STATUS.FAILED ? panNode?.reason : null,
+    }
+
+    // 2. Name Detection
+    const nameNode = resp?.name;
+    const name = {
+        value: nameNode?.value,
+        status: nameNode?.status,
+        isVerified: nameNode?.status === VERIFICATION_STATUS.VERIFIED,
+        errorCode: nameNode?.status === VERIFICATION_STATUS.FAILED ? nameNode?.code : null,
+        errorReason: nameNode?.status === VERIFICATION_STATUS.FAILED ? nameNode?.reason : null,
+    }
+
+    // 3. DOB Detection
+    const dobNode = resp?.date_of_birth;
+
+    const dob = {
+        value: dobNode?.value,
+        status: dobNode?.status,
+        isVerified: dobNode?.status === VERIFICATION_STATUS.VERIFIED,
+        errorCode: dobNode?.status === VERIFICATION_STATUS.FAILED ? dobNode?.code : null,
+        errorReason: dobNode?.status === VERIFICATION_STATUS.FAILED ? dobNode?.reason : null,
+    }
+
+    // 4. Bank Accounts Detection
+    let verifiedAccount = { accountNumber: "", ifsc: "", isVerified: false, status: "", error: "", code: "" }
+    
+    const bankAccount = resp?.bank_accounts && resp.bankaccounts[0] ? resp.bankaccounts[0] : null
+
+    if (bankAccount) {
+        const isBankVerified = bankAccount?.status === VERIFICATION_STATUS.VERIFIED;
+        verifiedAccount = {
+            accountNumber: bankAccount?.value?.account_number,
+            ifsc: bankAccount?.value?.ifsc_code,
+            status: bankAccount?.status,
+            isVerified: isBankVerified,
+            error: bankAccount?.status === VERIFICATION_STATUS.FAILED ? bankAccount?.reason : null,
+            code: bankAccount?.status === VERIFICATION_STATUS.FAILED ? bankAccount?.code : null
+        };   
+    }
+
+    // 5. Overall Failure Reason
+    // If the top-level readiness failed, or if any critical node failed
+    const errorCode = resp?.readiness?.code || null;
+    const errorReason = resp?.readiness?.reason || null;
+
+    return {
+        cybrillaId,
+        overallStatus,
+        errorCode,
+        errorReason,
+        verifiedAccount,
+        name, pan, dob
+    };
+}
+
+async function updateLocalVerificationFlags(investorProfileId: string, parsed: any) {
+    const idObj = DB.getObjectId(investorProfileId);
+    // update PAN on investor profile if detected
+    if (parsed.pan.isVerified) {
+        try {
+            await InvestorProfileModal.findOneAndUpdate({ _id: idObj }, { isPANVerified: true }, { new: true });
+        } catch (e) {
+            // ignore update error, but log maybe
+        }
+    }
+
+    // update bank account(s) if verified
+    if (parsed.verifiedAccount && parsed.verifiedAccount.isVerified) {
+        try {
+            const bank = await BankAccountMasterModal.findOne({ investorProfileId: idObj, accountNumber: parsed.verifiedAccount.accountNumber });
+            if (bank) {
+                await BankAccountMasterModal.findOneAndUpdate({ _id: bank._id }, { isVerified: true }, { new: true });
+            }
+        } catch (e) {
+            // ignore
+        }
+    }
+
+    return true;
+}
+
+export { parsePreVerificationResponse, updateLocalVerificationFlags };
