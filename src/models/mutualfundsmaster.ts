@@ -113,6 +113,13 @@ export async function getBundleMutualFunds() {
   return funds;
 }
 
+export async function getFundByISIN(isin: string) {
+  if (!isin) return null;
+  const iso = isin.toUpperCase();
+  const fund = await mutualFundMasterModal.findOne({ isin: iso }).select('-__v -createdAt -updatedAt').lean();
+  return fund;
+}
+
 export async function AddPreloadedIndividualMutualFunds() {
   try {
 

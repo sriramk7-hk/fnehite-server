@@ -21,3 +21,39 @@ const HoldingsMasterSchema = new mongoose.Schema({
 
 const holdingsMasterModal = mongoose.model(constants.RELATIONAL_DB_NAMES.HOLDINGS, HoldingsMasterSchema);
 export default holdingsMasterModal;
+
+export const addToHolding = async (investorId: string, fundId: string, amount: number, units?: number) => {
+    const invId = DB.getObjectId(investorId);
+    const fId = DB.getObjectId(fundId);
+
+    const update: any = { $inc: { investedAmount: amount } };
+    if (typeof units === 'number') update.$inc.totalUnits = units;
+
+    const res = await holdingsMasterModal.findOneAndUpdate(
+        { investorId: invId, fundId: fId },
+        update,
+        { upsert: true, new: true }
+    );
+    return res;
+}
+
+export const removeFromHolding = async (investorId: string, fundId: string, amount: number, units?: number) => {
+    const invId = DB.getObjectId(investorId);
+    const fId = DB.getObjectId(fundId);
+
+    const update: any = { $inc: { investedAmount: -Math.abs(amount) } };
+    if (typeof units === 'number') update.$inc.totalUnits = -Math.abs(units);
+
+    const res = await holdingsMasterModal.findOneAndUpdate(
+        { investorId: invId, fundId: fId },
+        update,
+        { new: true }
+    );
+    return res;
+}
+
+export const deleteHolding = async (investorId: string, fundId: string) => {
+    const invId = DB.getObjectId(investorId);
+    const fId = DB.getObjectId(fundId);
+    return await holdingsMasterModal.findOneAndDelete({ investorId: invId, fundId: fId });
+}

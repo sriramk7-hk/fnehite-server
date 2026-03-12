@@ -12,7 +12,6 @@ const transactionSchema = new mongoose.Schema({
     investorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE },
     fundId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, required: true },
     
-    //
     mfPurchaseReferenceId: { type: String },
     mfRedemptionReferenceId: { type: String },
     mfPurchasePlanReferenceId: { type: String },
@@ -35,27 +34,24 @@ const transactionSchema = new mongoose.Schema({
 
 transactionSchema.plugin(paginate)
 
-transactionSchema.post('save', async function(doc) {
-  if (doc.status === TRANSACTION_STATUS.SUCCESS) {
-    const Holding = mongoose.model(constants.RELATIONAL_DB_NAMES.HOLDINGS);
-    
-    // Find the existing holding or create a new one
-    await Holding.findOneAndUpdate(
-      { investorId: doc.investorId, fundId: doc.fundId },
-      { 
-        $inc: { 
-          totalUnits: doc.units, 
-          investedAmount: doc.amount 
-        },
-        $set: { 
-          lastUpdatedNav: doc.nav,
-          lastNavDate: doc.allotmentDate 
-        }
-      },
-      { upsert: true, new: true }
-    );
-  }
-});
-
 const TransactionModel = mongoose.model(constants.RELATIONAL_DB_NAMES.TRANSACTIONS, transactionSchema);
 export default TransactionModel
+
+export const createTransaction = async (txObj: Record<string, any>) => {
+  return await TransactionModel.create(txObj);
+}
+
+export const updateTransactionById = async (id: string, updateObj: Record<string, any>) => {
+  const idObj = DB.getObjectId(id);
+  return await TransactionModel.findOneAndUpdate({ _id: idObj }, updateObj, { new: true });
+}
+
+export const getTransactionById = async (id: string) => {
+  const idObj = DB.getObjectId(id);
+  return await TransactionModel.findOne({ _id: idObj });
+}
+
+export const getTransactionsByOrderId = async (orderId: string) => {
+  const idObj = DB.getObjectId(orderId);
+  return await TransactionModel.find({ orderId: idObj });
+}

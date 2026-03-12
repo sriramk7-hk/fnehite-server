@@ -32,8 +32,7 @@ const OrderSchema = new mongoose.Schema({
         weightage: { type: mongoose.Schema.Types.Decimal128 },
         unitsToRedeem: { type: mongoose.Schema.Types.Decimal128 },
         amountToRedeem: { type: mongoose.Schema.Types.Decimal128 },
-        status: { type: String, enum: Object.values(MF_PURCHASES_STATUS) },
-        transactionId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.TRANSACTIONS }
+        status: { type: String, enum: Object.values(MF_PURCHASES_STATUS) }
     }],
     paymentId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.PAYMENTS },
     placedAt: { type: Date, default: Date.now }
@@ -43,3 +42,23 @@ OrderSchema.plugin(paginate)
 
 const OrderModel = mongoose.model(constants.RELATIONAL_DB_NAMES.ORDERS, OrderSchema);
 export default OrderModel
+
+export const createOrder = async (orderObj: Record<string, any>) => {
+    return await OrderModel.create(orderObj);
+}
+
+export const updateOrderById = async (id: string, updateObj: Record<string, any>) => {
+    const idObj = DB.getObjectId(id);
+    return await OrderModel.findOneAndUpdate({ _id: idObj }, updateObj, { new: true });
+}
+
+export const getOrderById = async (id: string) => {
+    const idObj = DB.getObjectId(id);
+    return await OrderModel.findOne({ _id: idObj });
+}
+
+export const updateOrderItemsStatus = async (orderId: string, status: string) => {
+    const idObj = DB.getObjectId(orderId);
+    // Set status for all items in the order
+    return await OrderModel.findOneAndUpdate({ _id: idObj }, { $set: { "items.$[].status": status } }, { new: true });
+}

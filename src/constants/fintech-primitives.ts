@@ -32,6 +32,9 @@ const ENDPOINTS = {
 	GET_IFSC_INFORMATION: (ifsc: string) => `/api/onb/ifsc_codes/${ifsc}`,
 	GET_FUND_INFORMATION: (isin: string) => `/${ENDPOINT_VERSION}/mf_scheme_plans/cybrillapoa/${isin}?expand=mf_scheme,mf_fund`,
 	GET_FUND_INFORMATION_V1: (isin: string) => `/api/oms/fund_schemes/${isin}`,
+	CREATE_PATCH_MF_ORDER: `/${ENDPOINT_VERSION}/mf_purchases`,
+
+	CREATE_PATCH_REDEMPTION_ORDER: `/${ENDPOINT_VERSION}/mf_redemptions`,
 
 	CREATE_INVESTOR_PROFILE: `/${ENDPOINT_VERSION}/investor_profiles`,
 	UPDATE_INVESTOR_PROFILE: (id: string) => `/${ENDPOINT_VERSION}/investor_profiles/${id}`,
