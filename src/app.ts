@@ -13,7 +13,7 @@ import  { GlobalErrorHandler } from "./utils/error-handler"
 import morgan from "morgan"
 import passportHelper from "./utils/passport"
 import passport from "passport"
-import { InitializeServer } from "./utils/util"
+import { InitializeServer, getClientIpFromRequest } from "./utils/util"
 
 const app = express()
 const PORT = process.env.PORT
@@ -26,6 +26,7 @@ DB.init((err: any) => {
 
 let JWTpassportInstance = passportHelper.init(passport)
 
+app.set('trust proxy', true);
 
 app.use(cors({ credentials: true, origin: "*" }))
 app.use(morgan("short"))
@@ -33,6 +34,12 @@ app.use(compression())
 app.use(bodyParser.json())
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(cookieParser())
+
+// CLIENT IP ADDRESS
+app.use((req, res, next) => {
+  req.headers.clientIp = getClientIpFromRequest(req);
+  next();
+});
 
 app.use('/api/v1', router.WITH_OUT_TOKEN())
 app.use('/api/v1', router.WITH_TOKEN(JWTpassportInstance));

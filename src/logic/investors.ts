@@ -1,5 +1,6 @@
 import constants from "../constants";
 import { getBankAccounts } from "../models/investormasters/bankaccountmaster";
+import { formatISODate } from "../utils/util";
 
 const TransformUsersToInvestorProfiles = async (data: any) => {
 
@@ -20,7 +21,9 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
         return {
             ...userInfoObj,
             pan: val.pan,
+            isPanVerified: val.isPANVerified,
             isMember: val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS,
+            dateOfBirth: formatISODate(val.dateOfBirth),
             banks: userBankAccounts.map((bankAccount: any) => ({
                 primaryAccountHolderName: bankAccount.primaryAccountHolderName,
                 bankName: bankAccount.bankName,

@@ -7,36 +7,47 @@ import { VERIFICATION_STATUS } from "../enums/verification";
 import { TYPE_OF_BANK_ACCOUNT } from "../enums/investormasters";
 
 async function createPreVerification(obj: any) {
-    // Accept either the full documented body structure, or a simplified object
+    try {
+        // Accept either the full documented body structure, or a simplified object
 
-    // Only One Bank Accounts can be verified
-    const payload: Record<string, any> = {};
+        // Only One Bank Accounts can be verified
+        const payload: Record<string, any> = {};
 
-    payload.investor_identifier = obj.investor_identifier || obj.pan || undefined;
+        payload.investor_identifier = obj.investor_identifier || obj.pan || undefined;
 
-    if (obj.pan) payload.pan = { value: obj.pan };
-    if (obj.name) payload.name = { value: obj.name };
-    if (obj.dob) payload.date_of_birth = { value: obj.dob };
+        if (obj.pan) payload.pan = { value: obj.pan };
+        if (obj.name) payload.name = { value: obj.name };
+        if (obj.dob) payload.date_of_birth = { value: obj.dob };
 
-    else if (obj.account_number || obj.ifsc) {
-        payload.bank_accounts = [{
-            value: {
-                account_number: obj.accountNumber,
-                ifsc_code: obj.ifsc,
-                account_type: TYPE_OF_BANK_ACCOUNT.SAVINGS
-            },
-            verify_manually_if_required: false
-        }];
+        if (obj.accountNumber) {
+            payload.bank_accounts = [{
+                value: {
+                    account_number: obj.accountNumber,
+                    ifsc_code: obj.ifsc,
+                    account_type: TYPE_OF_BANK_ACCOUNT.SAVINGS
+                },
+                verify_manually_if_required: false
+            }];
+        }
+
+        console.log("Pre-verification request payload:", payload);
+
+        const response = await CybrillaPOAGateWayServiceClient.post(fintechPrimitives.POA_ENDPOINTS.PRE_VERIFICATION, payload);
+        return response.data;
+    } catch (error: any) {
+        console.log(error)
+        throw new Error(error?.response?.data?.message || 'Pre-verification call failed');
     }
-
-    const response = await CybrillaPOAGateWayServiceClient.post(fintechPrimitives.POA_ENDPOINTS.PRE_VERIFICATION, payload);
-    return response.data;
 }
 
 async function getPreVerification(preVerificationId: string) {
-    const path = `${fintechPrimitives.POA_ENDPOINTS.PRE_VERIFICATION}/${preVerificationId}`;
-    const response = await CybrillaPOAGateWayServiceClient.get(path);
-    return response.data;
+    try {
+        const path = `${fintechPrimitives.POA_ENDPOINTS.PRE_VERIFICATION}/${preVerificationId}`;
+        const response = await CybrillaPOAGateWayServiceClient.get(path);
+        return response.data;
+    } catch (error: any) {
+        throw new Error(error?.response?.data?.message || 'Pre-verification call failed');
+    }
 }
 
 export { createPreVerification, getPreVerification };
@@ -79,8 +90,10 @@ function parsePreVerificationResponse(resp: any) {
     // 4. Bank Accounts Detection
     let verifiedAccount = { accountNumber: "", ifsc: "", isVerified: false, status: "", error: "", code: "" }
     
-    const bankAccount = resp?.bank_accounts && resp.bankaccounts[0] ? resp.bankaccounts[0] : null
+    const bankAccount = resp?.bank_accounts && resp.bank_accounts[0] ? resp.bank_accounts[0] : null
 
+
+    console.log("Bank Account", bankAccount)
     if (bankAccount) {
         const isBankVerified = bankAccount?.status === VERIFICATION_STATUS.VERIFIED;
         verifiedAccount = {

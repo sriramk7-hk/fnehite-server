@@ -3,6 +3,7 @@ import fintechPrimitives from "../constants/fintech-primitives"
 import { AddPreloadedAMCs } from "../models/amcmaster"
 import { AddPreloadedBundleMutualFunds, AddPreloadedIndividualMutualFunds } from "../models/mutualfundsmaster"
 import { logger } from "./logger"
+import express from "express"
 
 async function InitializeServer() {
 	try {
@@ -12,31 +13,31 @@ async function InitializeServer() {
 		await AddPreloadedBundleMutualFunds()
 
 		console.log("PRE VERIFICATION TEST")
-		let res = await CybrillaPOAGateWayServiceClient.post('/poa/pre_verifications', {
-		    "investor_identifier": "ABCPD3751E",
-		    "pan": {
-		        "value": "ABCPD3751E"
-		    },
-		    "name": {
-		        "value": "Vicky"
-		    },
-		    "date_of_birth": {
-		        "value": "2000-01-01"
-		    },
-		    "bank_accounts": [       
-		        {
-		            "value": {
-		                "account_number": "92001091294",
-		                "ifsc_code": "UTIB0003093",
-		                "account_type": "savings",
-		                "bank_account_proof":  null                
-		            },
-		            "verify_manually_if_required": false
-		        }
-		    ]
-		})
+		// let res = await CybrillaPOAGateWayServiceClient.post('/poa/pre_verifications', {
+		//     "investor_identifier": "ABCPD3751E",
+		//     "pan": {
+		//         "value": "ABCPD3751E"
+		//     },
+		//     "name": {
+		//         "value": "Vicky"
+		//     },
+		//     "date_of_birth": {
+		//         "value": "2000-01-01"
+		//     },
+		//     "bank_accounts": [       
+		//         {
+		//             "value": {
+		//                 "account_number": "92001091294",
+		//                 "ifsc_code": "UTIB0003093",
+		//                 "account_type": "savings",
+		//                 "bank_account_proof":  null                
+		//             },
+		//             "verify_manually_if_required": false
+		//         }
+		//     ]
+		// })
 
-		console.log("Test pre-verification response:", res.data);
+		// console.log("Test pre-verification response:", res.data);
 
 	} catch (error: any) {
 		if (error.response) {
@@ -71,4 +72,30 @@ function isMinor(dateOfBirth: Date | string): boolean {
 	return age < 18;
 }
 
-export { InitializeServer, formatISODate, isMinor }
+const getClientIpFromRequest = (req: express.Request): string | undefined => {
+  const headers = req.headers;
+
+  let ip: string | string[] | undefined = 
+    headers['x-forwarded-for'] || 
+    headers['x-real-ip'] || 
+    headers['cf-connecting-ip'] ||
+    req.socket?.remoteAddress;
+
+  if (!ip && 'connection' in req) {
+    ip = (req as any).connection?.remoteAddress;
+  }
+
+  if (Array.isArray(ip)) {
+    ip = ip[0];
+  }
+
+  if (!ip) return undefined;
+
+  if (typeof ip === 'string' && ip.startsWith('::ffff:')) {
+    ip = ip.replace('::ffff:', '');
+  }
+
+  return ip;
+};
+
+export { InitializeServer, formatISODate, isMinor, getClientIpFromRequest }

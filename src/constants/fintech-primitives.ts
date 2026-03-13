@@ -60,7 +60,7 @@ const ENDPOINTS = {
 }
 
 const POA_ENDPOINTS = {
-	PRE_VERIFICATION: "/pre-verification"
+	PRE_VERIFICATION: "/poa/pre_verifications"
 }
 
 export default { BASE_URL, REDIS_CACHE_KEYS, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET }

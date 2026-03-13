@@ -56,9 +56,3 @@ export const getOrderById = async (id: string) => {
     const idObj = DB.getObjectId(id);
     return await OrderModel.findOne({ _id: idObj });
 }
-
-export const updateOrderItemsStatus = async (orderId: string, status: string) => {
-    const idObj = DB.getObjectId(orderId);
-    // Set status for all items in the order
-    return await OrderModel.findOneAndUpdate({ _id: idObj }, { $set: { "items.$[].status": status } }, { new: true });
-}

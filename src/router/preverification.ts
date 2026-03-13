@@ -3,7 +3,7 @@ import { CatchAsync } from "../utils/error-handler"
 import { PreVerification } from "../controller/preverification"
 
 const WITH_TOKEN = (router: express.Router) => {
-    router.post("/pre-verification", CatchAsync(PreVerification))
+    router.post("/preverification", CatchAsync(PreVerification))
 }
 
 export default { WITH_TOKEN }
