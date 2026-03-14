@@ -38,7 +38,7 @@ const VerificationTransactionSchema = new mongoose.Schema({
     errorReason: { type: String, required: false },
 }, { timestamps: true })
 
-const VerificationTransactionModel = mongoose.model(constants.RELATIONAL_DB_NAMES.VERIFICATION_TRANSACTIONS || 'verificationtransactions', VerificationTransactionSchema);
+const VerificationTransactionModel = mongoose.model(constants.RELATIONAL_DB_NAMES.VERIFICATION_TRANSACTIONS, VerificationTransactionSchema);
 export default VerificationTransactionModel;
 
 async function createVerificationTransaction(obj: Record<string, any>) {

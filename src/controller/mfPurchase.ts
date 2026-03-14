@@ -4,14 +4,15 @@ import constantsFP from "../constants/fintech-primitives";
 import { logger } from "../utils/logger";
 import { createMFOrder, updateMFOrder } from "../utils/purchases/mfpurchases";
 import { createOrder, updateOrderById } from "../models/transactionmasters/ordermaster";
-import { createTransaction, updateTransactionById, getTransactionsByOrderId, getTransactionByOrderId } from "../models/transactionmasters/transactionmaster";
+import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
-import { ORDER_TYPE, ORDER_STATUS, MF_PURCHASES_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE } from "../enums/transaction";
+import { ORDER_TYPE, ORDER_STATUS, MF_PURCHASES_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_STATUS } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { addToHolding } from "../models/investormasters/holdingsmaster";
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
+import { createPayment } from "../models/transactionmasters/paymentsmaster";
 
 const CreateLumpsumPurchase = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
@@ -66,7 +67,7 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
         logger.info('Calling Fintech Primitives create MF order', { endpoint: constantsFP.ENDPOINTS.CREATE_PATCH_MF_ORDER, payload });
 
         try {
-            const respData = await createMFOrder(payload);
+            const respData = { id: "order_12345", old_id: 1 } // await createMFOrder(payload);
             logger.info('Fintech Primitives MF order response', respData);
 
             // Update local transaction/order with external reference if provided
@@ -79,7 +80,7 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
             // Depending on API response, set order status
             await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.PROCESSING });
 
-            return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: newOrder._id, transactionId: newTx._id, remote: respData });
+            return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: newOrder._id, transactionId: newTx._id });
         } catch (err: any) {
             logger.error('Fintech Primitives MF order call failed', err.response?.data || err.message || err);
 
@@ -99,39 +100,58 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
 
 const CompleteLumpsumOrder = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { orderId, paymentId } = req.body;
-        if (!orderId) return res.status(HttpStatus.BAD_REQUEST).send({ message: 'Missing orderId' });
+        const { orderId, transactionId, paymentMethod, paymentStatus } = req.body;
+        if (!orderId) { next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST)); return; }
 
-        // 1. Update order status to COMPLETED and set paymentId if provided
-        const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.COMPLETED, paymentId: paymentId || undefined });
+        let isPaymentSuccessful = paymentStatus === PAYMENT_STATUS.SUCCESS;
 
-        // 2. Fetch related transactions and mark them SUCCESS and update holdings
-        const txs = await getTransactionsByOrderId(String(orderId));
 
-        for (const tx of txs) {
-            try {
-                // compute units if possible
-                let units: number | undefined = undefined;
-                if (tx.units && Number(tx.units) > 0) {
-                    units = Number(tx.units);
-                } else if (tx.navAtExecution && Number(tx.navAtExecution) > 0) {
-                    units = Number(tx.amount) / Number(tx.navAtExecution);
-                }
+        const tx = await getTransactionById(String(transactionId));
+        if (!tx) {
+            next(new AppError('Transaction not found', HttpStatus.NOT_FOUND));
+            return;
+        }
 
-                // update holding: add invested amount and units (if computed)
-                await addToHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), units);
+        let payment = await createPayment({
+            orderId: tx.orderId,
+            investorId: tx.investorId,
+            bankAccountId: null, // This can be extended to accept bank account details
+            paymentMethod: paymentMethod,
+            amount: tx.amount,
+            status: isPaymentSuccessful ? PAYMENT_STATUS.SUCCESS : PAYMENT_STATUS.FAILED,
+            paidAt: new Date()
+        });
 
-                // update transaction status
-                await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS });
-
-                await updateMFOrder({ id: tx.mfPurchaseReferenceId, status: MF_PURCHASES_STATUS.CONFIRMED });
-            } catch (e: any) {
-                logger.error('Error updating transaction or holdings for tx', { txId: String(tx._id), error: e });
+        if (!isPaymentSuccessful) {
+            await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.FAILED, paymentId: payment._id });
+            await updateOrderById(String(orderId), { status: ORDER_STATUS.FAILED });
+            next(new AppError('Payment failed', HttpStatus.PAYMENT_REQUIRED));
+            return;
+        }
+        try {
+            // compute units if possible
+            let units: number | undefined = undefined;
+            if (tx.units && Number(tx.units) > 0) {
+                units = Number(tx.units);
+            } else if (tx.navAtExecution && Number(tx.navAtExecution) > 0) {
+                units = Number(tx.amount) / Number(tx.navAtExecution);
             }
+
+
+            const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.COMPLETED });
+            // update holding: add invested amount and units (if computed)
+            await addToHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), units);
+
+            // update transaction status
+            await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS, paymentId: payment._id });
+
+            await updateMFOrder({ id: tx.mfPurchaseReferenceId, status: MF_PURCHASES_STATUS.CONFIRMED });
+        } catch (e: any) {
+            logger.error('Error updating transaction or holdings for tx', { txId: String(tx._id), error: e });
         }
         
 
-        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, order: updatedOrder });
+        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS });
     } catch (error: any) {
         logger.error('CompleteOrderAfterPayment error', error);
         next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));

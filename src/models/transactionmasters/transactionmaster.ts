@@ -55,7 +55,14 @@ export const getTransactionById = async (id: string) => {
 }
 
 export const getTransactionsByInvestorId = async (id: string) => {
-  const transactions = await TransactionModel.find({ investorId: DB.getObjectId(id) }).populate('investorId fundId orderId paymentId');
+  const transactions = await TransactionModel.find({ investorId: DB.getObjectId(id) }).populate([
+    {
+      path: 'fundId',
+      populate: {
+        path: 'amcId',
+      }
+    }, { path: "paymentId" }, {  path: "orderId" }, { path: "investorId" }
+  ]);
   return transactions;
 }
 

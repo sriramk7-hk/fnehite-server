@@ -22,3 +22,7 @@ paymentSchema.plugin(paginate)
 
 const PaymentModel = mongoose.model(constants.RELATIONAL_DB_NAMES.PAYMENTS, paymentSchema);
 export default PaymentModel
+
+export const createPayment = async (txObj: Record<string, any>) => {
+  return await PaymentModel.create(txObj);
+}

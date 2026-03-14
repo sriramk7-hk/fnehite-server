@@ -14,8 +14,6 @@ export const PreVerification = async (req: express.Request, res: express.Respons
             return next(new AppError('investorProfileId is required', HttpStatus.BAD_REQUEST));
         }
 
-        console.log("IP ADDRESS", req.headers.clientIp)
-
         const identifiers: Record<string, any> = {};
         if (pan) identifiers.pan = pan;
         if (accountNumber) identifiers.accountNumber = accountNumber;
