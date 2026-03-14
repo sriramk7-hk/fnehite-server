@@ -5,11 +5,13 @@ import { z } from "zod";
 import { PASSWORD_VALIDATION } from "../middleware/zod-validate";
 import constants from "../constants";
 import { GENDER } from "../enums/investormasters";
+import { generateClientId } from "../utils/util";
 
 const mongoose = DB.getInstance();
 const STATUS_VALUES = Object.values(STATUS.USER_MEMBER_STATUS)
 
 const UserSchema = new mongoose.Schema({
+    clientId: { type: String, unique: true, index: true, default: generateClientId },
     userName: { type: String, required: true },
     profileImage: { type: String },
     email: { type: String, required: true },

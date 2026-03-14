@@ -37,7 +37,7 @@ app.use(cookieParser())
 
 // CLIENT IP ADDRESS
 app.use((req, res, next) => {
-  req.headers.clientIp = getClientIpFromRequest(req);
+  req.headers.client_ip = getClientIpFromRequest(req);
   next();
 });
 

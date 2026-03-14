@@ -4,11 +4,13 @@ import { z } from "zod";
 import constants from "../constants";
 import * as STATUS from "../enums/status";
 import { GENDER } from "../enums/investormasters";
+import { getUserInfoById } from "./users";
 
 const mongoose = DB.getInstance();
 const STATUS_VALUES = Object.values(STATUS.USER_MEMBER_STATUS)
 
 const MembersSchema = new mongoose.Schema({
+    clientId: { type: String, required: true, index: true },
     userName: { type: String, required: true },
     profileImage: { type: String },
     email: { type: String },
@@ -28,6 +30,8 @@ export default MembersModal
 
 
 export const createMember = async (member: Record<string, any>) => {
+    let user = await getUserInfoById(member.parentId)
+    member.clientId = user ? user.clientId : ""
     let _member = await MembersModal.create(member)
     return _member;
 }

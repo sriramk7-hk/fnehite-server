@@ -34,7 +34,6 @@ const OrderSchema = new mongoose.Schema({
         amountToRedeem: { type: mongoose.Schema.Types.Decimal128 },
         status: { type: String, enum: Object.values(MF_PURCHASES_STATUS) }
     }],
-    paymentId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.PAYMENTS },
     placedAt: { type: Date, default: Date.now }
 }, { timestamps: true })
 

@@ -4,6 +4,7 @@ import { AddPreloadedAMCs } from "../models/amcmaster"
 import { AddPreloadedBundleMutualFunds, AddPreloadedIndividualMutualFunds } from "../models/mutualfundsmaster"
 import { logger } from "./logger"
 import express from "express"
+import { customAlphabet } from 'nanoid';
 
 async function InitializeServer() {
 	try {
@@ -98,4 +99,14 @@ const getClientIpFromRequest = (req: express.Request): string | undefined => {
   return ip;
 };
 
-export { InitializeServer, formatISODate, isMinor, getClientIpFromRequest }
+export const generateClientId = (): string => {
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const nanoid = customAlphabet(alphabet, 12);
+  
+  const id = nanoid();
+  
+  const parts = id.match(/.{1,4}/g);
+  return `FIN-${parts?.join('-')}`;
+};
+
+export { InitializeServer, formatISODate, isMinor, getClientIpFromRequest, }

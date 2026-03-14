@@ -57,3 +57,51 @@ export const deleteHolding = async (investorId: string, fundId: string) => {
     const fId = DB.getObjectId(fundId);
     return await holdingsMasterModal.findOneAndDelete({ investorId: invId, fundId: fId });
 }
+
+export const getHoldingsByInvestorId = async (investorId: string) => {
+    let holdings = await holdingsMasterModal.find({ investorId: DB.getObjectId(investorId) }).populate({
+        path: "fundId",
+        populate: {
+            path: "amcId"
+        }
+    })
+    return holdings;
+}
+
+/**
+ * Sums investment data across multiple investor profiles.
+ * @param investorIds - Array of investorProfile ObjectIds
+ * @param group - If true, returns an array of totals per profile. If false, returns a single global total.
+ */
+export const getTotalInvestmentByInvestorIds = async (investorIds: typeof ObjectId[], group: boolean = false) => {
+    const pipeline: any[] = [
+        {
+            $match: {
+                investorId: { $in: investorIds }
+            }
+        },
+        {
+            $group: {
+                _id: group ? "$investorId" : null,
+                totalInvested: { $sum: "$investedAmount" },
+                totalFunds: { $count: {} }
+            }
+        },
+        {
+            $project: {
+                _id: 0,
+                investorId: group ? "$_id" : { $literal: "TOTAL" },
+                totalInvested: 1,
+                totalFunds: 1
+            }
+        }
+    ];
+
+    const results = await holdingsMasterModal.aggregate(pipeline);
+
+    if (!group) {
+        return results.length > 0 ? results[0] : { totalInvested: 0, totalFunds: 0 };
+    }
+
+    return results;
+};

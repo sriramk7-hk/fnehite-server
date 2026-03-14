@@ -4,6 +4,7 @@ import constants from "../../constants";
 import { formatISODate } from "../../utils/util";
 import MembersModal from "../members"
 import UserModal from "../users";
+import members from "../members";
 
 const mongoose = DB.getInstance();
 
@@ -52,6 +53,17 @@ export const getProfileByUserId = async (userId: string) => {
 export const getProfileById = async (id: string) => {
     let profile = await investorProfileModal.findOne({ _id: DB.getObjectId(id) })
     return profile;
+}
+
+export const getInvestorProfilesByClientId = async (clientId: string) => {
+    let users = await UserModal.find({ clientId: clientId })
+    let userIds = users.map(user => user._id)
+    let members = await MembersModal.find({ clientId: clientId })
+    let memberIds = members.map(member => member._id)
+    let investorProfileIds = [userIds, memberIds].flat()
+
+    let investorProfiles = await investorProfileModal.find({ userInfo: { $in: investorProfileIds } }).populate("userInfo")
+    return investorProfiles;
 }
 
 export const getInvestorProfiles = async (id: string) => {

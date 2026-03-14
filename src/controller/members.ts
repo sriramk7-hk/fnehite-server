@@ -20,8 +20,8 @@ const CreateMember = async (req: express.Request, res: express.Response, next: e
         return;
     }
 
-    let member = await createMember({ userName: `${b.firstName} ${b.lastName}`, parentId })
     let gaurdian = await getProfileByUserId(parentId)
+    let member = await createMember({ userName: `${b.firstName} ${b.lastName}`, parentId })
     await InitializeInvestorProfileMember({ ...b, _id: member._id, 
         guardianName: gaurdian ? gaurdian.name : undefined,
         guardianBirthday: gaurdian ? gaurdian.dateOfBirth : undefined,

@@ -15,7 +15,8 @@ import constants from "../constants";
 
 const CreateLumpsumPurchase = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { investorId, isin, amount, ip_address } = req.body;
+        const { investorId, isin, amount } = req.body;
+        const ip_address = req.headers.client_ip;
 
         if (!investorId || !isin || !amount) {
             next(new AppError("Missing required fields: investorId, isin, amount", HttpStatus.BAD_REQUEST));
@@ -70,8 +71,9 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
 
             // Update local transaction/order with external reference if provided
             const externalRef = respData?.id || "";
+            const oldExternalRef = respData?.old_id || 0;
             if (externalRef) {
-                await updateTransactionById(String(newTx._id), { mfPurchaseReferenceId: externalRef, status: TRANSACTION_STATUS.PENDING });
+                await updateTransactionById(String(newTx._id), { mfPurchaseReferenceId: externalRef, mfPurchaseOldReferenceId: oldExternalRef, status: TRANSACTION_STATUS.PENDING });
             }
 
             // Depending on API response, set order status
@@ -95,7 +97,7 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
     }
 }
 
-const CompleteOrder = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+const CompleteLumpsumOrder = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
         const { orderId, paymentId } = req.body;
         if (!orderId) return res.status(HttpStatus.BAD_REQUEST).send({ message: 'Missing orderId' });
@@ -136,7 +138,7 @@ const CompleteOrder = async (req: express.Request, res: express.Response, next: 
     }
 }
 
-const RetryPurchase = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+const RetryLumpsumPurchase = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
         const { orderId, ip_address } = req.body;
         if (!orderId) {
@@ -261,4 +263,4 @@ const BuySIP = async (req: express.Request, res: express.Response, next: express
     }
 };
 
-export { CreateLumpsumPurchase, CompleteOrder, RetryPurchase, BuySIP };
+export { CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, BuySIP };

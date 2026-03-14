@@ -1,10 +1,12 @@
 import constants from "../constants";
 import { getBankAccounts } from "../models/investormasters/bankaccountmaster";
 import { formatISODate } from "../utils/util";
+import { getTotalInvestmentByInvestorIds } from "../models/investormasters/holdingsmaster";
 
 const TransformUsersToInvestorProfiles = async (data: any) => {
 
     let bankAccounts = await getBankAccounts()
+    let investments = await getTotalInvestmentByInvestorIds(data.map((val: any) => val._id), true)
 
     let investors = data.map((val: any) => {
 
@@ -17,13 +19,19 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
                 id: val._id,
                 name: val.name
             }
-
+        
+        let foldingInfo = investments.find((inv: any) => inv.investorId.toString() === val._id.toString())
+        
         return {
             ...userInfoObj,
             pan: val.pan,
             isPanVerified: val.isPANVerified,
             isMember: val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS,
             dateOfBirth: formatISODate(val.dateOfBirth),
+            investedAmount: foldingInfo?.totalInvested || 0,
+            totalFunds: foldingInfo?.totalFunds || 0,
+            change: 0,
+            percentChange: 0,
             banks: userBankAccounts.map((bankAccount: any) => ({
                 primaryAccountHolderName: bankAccount.primaryAccountHolderName,
                 bankName: bankAccount.bankName,
