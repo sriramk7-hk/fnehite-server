@@ -48,6 +48,15 @@ export const removeFromHolding = async (investorId: string, fundId: string, amou
         update,
         { new: true }
     );
+    // If after update the holding has zero or negative invested amount and zero or no units, delete the holding
+    if (res) {
+        const invested = (res.investedAmount ?? 0);
+        const totalUnits = (res.totalUnits ?? 0);
+        if (invested <= 0 && totalUnits <= 0) {
+            return await deleteHolding(investorId, fundId);
+        }
+    }
+
     return res;
 }
 

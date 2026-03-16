@@ -4,26 +4,30 @@ import constantsFP from "../constants/fintech-primitives";
 import { logger } from "../utils/logger";
 import { createMFRedemption, updateMFRedemption } from "../utils/purchases/mfpurchases";
 import { createOrder, updateOrderById } from "../models/transactionmasters/ordermaster";
-import { createTransaction, updateTransactionById, getTransactionsByOrderId } from "../models/transactionmasters/transactionmaster";
+import { createTransaction, updateTransactionById, getTransactionByOrderId } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { ORDER_TYPE, ORDER_STATUS, MF_PURCHASES_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { removeFromHolding } from "../models/investormasters/holdingsmaster";
+import { AppError } from "../utils/error-handler";
 
 const CreateRedemption = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { investorId, isin, amount, units, ip_address } = req.body;
+        const { investorId, isin, amount, units } = req.body;
 
-        if (!investorId || !isin || (!amount && !units)) {
-            return res.status(HttpStatus.BAD_REQUEST).send({ message: 'Missing required fields: investorId, isin, amount or units' });
+        const ip_address = ""
+
+        if (!investorId || !isin || (!amount)) {
+            next(new AppError('Missing required fields: investorId, isin, amount', HttpStatus.BAD_REQUEST));
+            return;
         }
 
         const investor = await getProfileById(investorId);
         const fund = await getFundByISIN(isin);
 
-        if (!investor) return res.status(HttpStatus.NOT_FOUND).send({ message: 'Investor profile not found' });
-        if (!fund) return res.status(HttpStatus.NOT_FOUND).send({ message: 'Fund not found' });
+        if (!investor) return next(new AppError('Investor profile not found', HttpStatus.NOT_FOUND));
+        if (!fund) return next(new AppError('Fund not found', HttpStatus.NOT_FOUND));
 
         const orderObj: any = {
             investorId: investor._id,
@@ -61,7 +65,7 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
         logger.info('Calling Fintech Primitives create MF redemption', { endpoint: constantsFP.ENDPOINTS.CREATE_PATCH_MF_ORDER, payload });
 
         try {
-            const respData = await createMFRedemption(payload);
+            const respData = { id: "sample124" } // await createMFRedemption(payload);
             logger.info('Fintech Primitives MF redemption response', respData);
 
             const externalRef = respData?.id || "";
@@ -71,54 +75,56 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
 
             await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.PROCESSING });
 
-            return res.status(HttpStatus.CREATED).send({ message: 'Redemption order created', orderId: newOrder._id, transactionId: newTx._id, remote: respData });
+            return res.status(HttpStatus.CREATED).send({ message: 'Redemption order created', orderId: newOrder._id, transactionId: newTx._id });
         } catch (err: any) {
             logger.error('Fintech Primitives MF redemption call failed', err.response?.data || err.message || err);
 
             await updateTransactionById(String(newTx._id), { status: TRANSACTION_STATUS.FAILED });
             await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.FAILED });
 
-            return res.status(HttpStatus.BAD_GATEWAY).send({ message: 'Failed to place redemption with third party', details: err.response?.data || err.message || err });
+            next(new AppError('Failed to place redemption with third party', HttpStatus.BAD_GATEWAY));
+            return;
         }
 
     } catch (error: any) {
         logger.error('CreateRedemption error', error);
-        return res.status(HttpStatus.INTERNAL_SERVER_ERROR).send({ message: 'Internal Server Error' });
+        return next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
     }
 }
 
 const CompleteRedemption = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
         const { orderId } = req.body;
-        if (!orderId) return res.status(HttpStatus.BAD_REQUEST).send({ message: 'Missing orderId' });
+        if (!orderId) return next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST));
 
-        const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.COMPLETED });
+        const tx = await getTransactionByOrderId(String(orderId));
 
-        const txs = await getTransactionsByOrderId(String(orderId));
-
-        for (const tx of txs) {
-            try {
-                let units: number | undefined = undefined;
-                if (tx.units && Number(tx.units) > 0) {
-                    units = Number(tx.units);
-                } else if (tx.navAtExecution && Number(tx.navAtExecution) > 0) {
-                    units = Number(tx.amount) / Number(tx.navAtExecution);
-                }
-
-                await removeFromHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), units);
-
-                await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS });
-
-                await updateMFRedemption({ id: tx.mfRedemptionReferenceId, status: MF_PURCHASES_STATUS.CONFIRMED });
-            } catch (e: any) {
-                logger.error('Error updating redemption transaction or holdings for tx', { txId: String(tx._id), error: e });
+        if (!tx) {
+            return next(new AppError('Transaction not found for the given orderId', HttpStatus.BAD_REQUEST));
+        }
+        
+        try {
+            let units: number | undefined = undefined;
+            if (tx.units && Number(tx.units) > 0) {
+                units = Number(tx.units);
+            } else if (tx.navAtExecution && Number(tx.navAtExecution) > 0) {
+                units = Number(tx.amount) / Number(tx.navAtExecution);
             }
+
+            await removeFromHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), units);
+
+            await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS });
+            const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.COMPLETED });
+
+            // await updateMFRedemption({ id: tx.mfRedemptionReferenceId, status: MF_PURCHASES_STATUS.CONFIRMED });
+        } catch (e: any) {
+            logger.error('Error updating redemption transaction or holdings for tx', { txId: String(tx._id), error: e });
         }
 
-        return res.status(HttpStatus.OK).send({ message: 'Redemption completed and holdings updated', order: updatedOrder });
+        return res.status(HttpStatus.OK).send({ message: 'Redemption completed and holdings updated' });
     } catch (error: any) {
         logger.error('CompleteRedemption error', error);
-        return res.status(HttpStatus.INTERNAL_SERVER_ERROR).send({ message: 'Internal Server Error' });
+        return next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
     }
 }
 
