@@ -19,7 +19,11 @@ const OrderSchema = new mongoose.Schema({
         installmentDay: { type: Number },
         startDate: { type: Date },
         endDate: { type: Date },
+        nextInstallmentDate: { type: Date },
         totalInstallments: { type: Number },
+        filledInstallments: { type: Number, default: 0 },
+        isActive: { type: Boolean, default: true },
+        externalId: { type: String },
         mandateId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.MANDATES } // Link to the authorized eNACH/UPI mandate
     },
     redemptionDetails: {

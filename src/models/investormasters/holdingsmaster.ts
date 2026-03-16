@@ -13,9 +13,8 @@ const HoldingsMasterSchema = new mongoose.Schema({
     investedAmount: { type: Number, default: 0 }, // Sum of all BUY amounts - SELL amounts
     averageNav: { type: Number, default: 0 },
     
-    // Metadata for the UI
-    lastUpdatedNav: Number,
-    lastNavDate: Date,
+    
+    lastUpdatedDate: Date,
 
 }, { timestamps: true })
 

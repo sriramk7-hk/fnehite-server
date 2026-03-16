@@ -22,8 +22,10 @@ export const TransformRawHoldings = (rawHoldings: any) => {
             amcLogo: holding.fundId.amcId?.image || '',
             allocationPercentage: allocationPercentage,
             invested: holding.investedAmount || 0,
+            currentValue: holding.currentValue || 0,
             percentageChange: 0,
-            changeValue: 0
+            changeValue: 0,
+            lastUpdated: holding.lastUpdatedDate || null,
         }
     })
     

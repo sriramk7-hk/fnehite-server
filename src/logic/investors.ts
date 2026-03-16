@@ -30,8 +30,9 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
             dateOfBirth: formatISODate(val.dateOfBirth),
             investedAmount: foldingInfo?.totalInvested || 0,
             totalFunds: foldingInfo?.totalFunds || 0,
-            change: 0,
-            percentChange: 0,
+            currentValue: foldingInfo?.currentValue || 0,
+            change: foldingInfo?.currentValue - foldingInfo?.totalInvested || 0,
+            percentChange: foldingInfo?.totalInvested ? ((foldingInfo?.currentValue - foldingInfo?.totalInvested) / foldingInfo?.totalInvested) * 100 : 0,
             banks: userBankAccounts.map((bankAccount: any) => ({
                 primaryAccountHolderName: bankAccount.primaryAccountHolderName,
                 bankName: bankAccount.bankName,
