@@ -50,4 +50,8 @@ async function updateMFRedemption(payload: any) {
 	}
 }
 
-export { createMFOrder, updateMFOrder, createMFRedemption, updateMFRedemption }
+async function createPurchasePlan(payload: any) {
+	return {}
+}
+
+export { createMFOrder, updateMFOrder, createMFRedemption, updateMFRedemption, createPurchasePlan }

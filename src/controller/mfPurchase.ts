@@ -208,19 +208,21 @@ const RetryLumpsumPurchase = async (req: express.Request, res: express.Response,
     }
 };
 
-const BuySIP = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+const CreateSIP = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { investorId, isin, amount, frequency, startDate, totalInstallments, ip_address } = req.body;
+        const { investorId, isin, amount, frequency, startDate, totalInstallments } = req.body;
         if (!investorId || !isin || !amount || !frequency || !startDate || !totalInstallments) {
             next(new AppError("Missing required fields: investorId, isin, amount, frequency, startDate, totalInstallments", HttpStatus.BAD_REQUEST));
             return;
         }
 
+        const ip_address = ""
+
         // Fetch local records
         const investor = await getProfileById(investorId);
         const fund = await getFundByISIN(isin);
-        if (!investor) return res.status(HttpStatus.NOT_FOUND).send({ message: 'Investor profile not found' });
-        if (!fund) return res.status(HttpStatus.NOT_FOUND).send({ message: 'Fund not found' });
+        if (!investor) return next(new AppError('Investor profile not found', HttpStatus.NOT_FOUND));
+        if (!fund) return next(new AppError('Fund not found', HttpStatus.NOT_FOUND));
 
         // Create local order
         const orderObj: any = {
@@ -283,4 +285,4 @@ const BuySIP = async (req: express.Request, res: express.Response, next: express
     }
 };
 
-export { CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, BuySIP };
+export { CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, CreateSIP };

@@ -12,6 +12,7 @@ const paymentSchema = new mongoose.Schema({
     bankAccountId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.BANK_ACCOUNTS },
     gatewayTransactionId: { type: String }, // ID from Stripe/Razorpay/etc.
     paymentMethod: { type: String, enum: Object.values(PAYMENT_METHODS) },
+    mandateId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.MANDATES },
     amount: { type: mongoose.Schema.Types.Decimal128 },
     status: { type: String, enum: Object.values(PAYMENT_STATUS) },
     errorCode: { type: String },

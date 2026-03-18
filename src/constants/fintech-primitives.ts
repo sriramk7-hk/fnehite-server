@@ -41,7 +41,7 @@ const ENDPOINTS = {
 
 	CREATE_BANK_ACCOUNT: `/${ENDPOINT_VERSION}/bank_accounts`,
 	UPDATE_BANK_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/bank_accounts/${id}`,
-	
+    
 	CREATE_ADDRESS: `/${ENDPOINT_VERSION}/addresses`,
 	UPDATE_ADDRESS: (id: string) => `/${ENDPOINT_VERSION}/addresses/${id}`,
 
@@ -56,7 +56,14 @@ const ENDPOINTS = {
 
 	GET_MF_INVESTMENT_ACCOUNT_BY_ID: (mfInvestmentId: string) => `/${ENDPOINT_VERSION}/mf_investment_accounts${mfInvestmentId}`,
 	CREATE_MF_INVESTMENT_ACCOUNT: `/${ENDPOINT_VERSION}/mf_investment_accounts`,
-	UPDATE_MF_INVESTMENT_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/mf_investment_accounts/${id}`
+	UPDATE_MF_INVESTMENT_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/mf_investment_accounts/${id}`,
+
+	// Mandate API endpoints
+	CREATE_MANDATE: `/api/pg/mandates`,
+	AUTHORIZE_MANDATE:  '/api/pg/payments/emandate/auth',
+	GET_MANDATE: (id: string) => `/api/pg/mandates/${id}`,
+	GET_ALL_MANDATES: `/api/pg/mandates`,
+	CANCEL_MANDATE: (id: string) => `/api/pg/mandates/${id}/cancel`
 }
 
 const POA_ENDPOINTS = {
