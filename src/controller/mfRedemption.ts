@@ -34,7 +34,7 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
             orderType: ORDER_TYPE.LUMPSUM,
             totalAmount: amount || 0,
             status: ORDER_STATUS.PROCESSING,
-            items: [{ fundId: fund._id, amount: amount || 0, units: units || undefined, status: MF_PURCHASES_STATUS.PENDING }]
+            items: [{ fundId: fund._id, amount: amount || 0, units: units || undefined }]
         };
 
         const newOrder = await createOrder(orderObj);
@@ -104,14 +104,8 @@ const CompleteRedemption = async (req: express.Request, res: express.Response, n
         }
         
         try {
-            let units: number | undefined = undefined;
-            if (tx.units && Number(tx.units) > 0) {
-                units = Number(tx.units);
-            } else if (tx.navAtExecution && Number(tx.navAtExecution) > 0) {
-                units = Number(tx.amount) / Number(tx.navAtExecution);
-            }
 
-            await removeFromHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), units);
+            await removeFromHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), 0);
 
             await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS });
             const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.COMPLETED });

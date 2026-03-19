@@ -1,9 +1,9 @@
 import DB from "../../utils/db";
 import paginate from "mongoose-paginate-v2"
 import constants from "../../constants";
-import { logger } from "../../utils/logger"
-import { ORDER_TYPE, MF_PURCHASES_STATUS, ORDER_STATUS } from "../../enums/transaction";
+import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_PLAN_STATUS } from "../../enums/transaction";
 import { SIP_FREQUENCY } from "../../enums/funds";
+import { getTransactionsByOrderIds } from "./transactionmaster";
 
 const mongoose = DB.getInstance();
 const ObjectId = mongoose.Types.ObjectId;
@@ -14,16 +14,18 @@ const OrderSchema = new mongoose.Schema({
     bundleId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, default: null },
     totalAmount: { type: mongoose.Schema.Types.Decimal128 },
     status: { type: String, enum: Object.values(ORDER_STATUS) },
+    transactionPlanStatus: { type: String, enum: Object.values(TRANSACTION_PLAN_STATUS) }, 
     sipDetails: {
         frequency: { type: String, enum: Object.values(SIP_FREQUENCY) },
         installmentDay: { type: Number },
         startDate: { type: Date },
         endDate: { type: Date },
+        lastInstallmentDate: { type: Date },
         nextInstallmentDate: { type: Date },
         totalInstallments: { type: Number },
-        filledInstallments: { type: Number, default: 0 },
-        isActive: { type: Boolean, default: true },
-        externalId: { type: String },
+        filledInstallments: { type: Number },
+        isActive: { type: Boolean },
+        activationDate: { type: Date },
         mandateId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.MANDATES } // Link to the authorized eNACH/UPI mandate
     },
     redemptionDetails: {
@@ -35,8 +37,7 @@ const OrderSchema = new mongoose.Schema({
         amount: { type: mongoose.Schema.Types.Decimal128 },
         weightage: { type: mongoose.Schema.Types.Decimal128 },
         unitsToRedeem: { type: mongoose.Schema.Types.Decimal128 },
-        amountToRedeem: { type: mongoose.Schema.Types.Decimal128 },
-        status: { type: String, enum: Object.values(MF_PURCHASES_STATUS) }
+        amountToRedeem: { type: mongoose.Schema.Types.Decimal128 }
     }],
     placedAt: { type: Date, default: Date.now }
 }, { timestamps: true })
@@ -58,4 +59,26 @@ export const updateOrderById = async (id: string, updateObj: Record<string, any>
 export const getOrderById = async (id: string) => {
     const idObj = DB.getObjectId(id);
     return await OrderModel.findOne({ _id: idObj });
+}
+
+export const getCreatedSIPOrders = async () => {
+    return await OrderModel.find({ orderType: ORDER_TYPE.SIP, transactionPlanStatus: TRANSACTION_PLAN_STATUS.CREATED });
+}
+
+export const getActiveSIPOrders = async () => {
+    return await OrderModel.find({ orderType: ORDER_TYPE.SIP, transactionPlanStatus: TRANSACTION_PLAN_STATUS.ACTIVE });
+}
+
+export const updateOrdersByIds = async (ids: string[], updateObj: Record<string, any>) => {
+    const idObjs = ids.map(id => DB.getObjectId(id));
+    return await OrderModel.updateMany({ _id: { $in: idObjs } }, updateObj);
+}
+
+export const bulkWriteOrders = async (operations: any[]) => {
+    return await OrderModel.bulkWrite(operations);
+}
+
+export const getSIPOrdersForInvestor = async (investorId: string) => {
+    const idObj = DB.getObjectId(investorId);
+    return await OrderModel.find({ investorId: idObj, orderType: ORDER_TYPE.SIP }).populate('items.fundId').sort({ placedAt: -1 });
 }

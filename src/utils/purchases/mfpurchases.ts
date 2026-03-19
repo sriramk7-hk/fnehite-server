@@ -50,8 +50,16 @@ async function updateMFRedemption(payload: any) {
 	}
 }
 
-async function createPurchasePlan(payload: any) {
-	return {}
+async function createPurchasePlanSIP(payload: any) {
+	try {
+		logger.info('Calling Fintech Primitives create Purchase Plan SIP', { endpoint: fintechPrimitives.ENDPOINTS.CREATE_PATCH_PURCHASE_PLAN_SIP, payload });
+		const resp = await FintechPrimitivesServiceClient.post(fintechPrimitives.ENDPOINTS.CREATE_PATCH_PURCHASE_PLAN_SIP as string, payload);
+		logger.info('Fintech Primitives Purchase Plan SIP response', resp.data);
+		return resp.data;
+	} catch (error: any) {
+		logger.error("Error creating Purchase Plan SIP:", error.response?.data || error.message || error);
+        throw new Error("Failed to create Purchase Plan SIP");
+	}
 }
 
-export { createMFOrder, updateMFOrder, createMFRedemption, updateMFRedemption, createPurchasePlan }
+export { createMFOrder, updateMFOrder, createMFRedemption, updateMFRedemption, createPurchasePlanSIP }

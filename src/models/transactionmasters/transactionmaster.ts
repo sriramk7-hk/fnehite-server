@@ -71,6 +71,11 @@ export const getTransactionsByOrderId = async (orderId: string) => {
   return await TransactionModel.find({ orderId: idObj });
 }
 
+export const getTransactionsByOrderIds = async (orderIds: string[]) => {
+  const idObjs = orderIds.map(id => DB.getObjectId(id));
+  return await TransactionModel.find({ orderId: { $in: idObjs } });
+}
+
 export const getTransactionByOrderId = async (orderId: string) => {
   const idObj = DB.getObjectId(orderId);
   return await TransactionModel.findOne({ orderId: idObj });

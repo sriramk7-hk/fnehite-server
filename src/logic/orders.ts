@@ -1,0 +1,208 @@
+import { formatISODate } from "../utils/util"
+import { updateOrderById } from "../models/transactionmasters/ordermaster"
+import { TRANSACTION_PLAN_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, TRANSACTION_PLAN_LABELS } from "../enums/transaction";
+import { createTransaction } from "../models/transactionmasters/transactionmaster";
+import { addDays, getDay, getMonth, getYear, isAfter, format, isEqual } from 'date-fns';
+import { SIP_FREQUENCY } from "../enums/funds";
+import { AppError } from "../utils/error-handler";
+import HttpStatus from 'http-status';
+import { addToHolding } from "../models/investormasters/holdingsmaster";
+
+/**
+ * Calculates the next installment date for a SIP order.
+ * @param {Date} fromDate - The date to start calculation from (usually today or last installment date)
+ * @param {string} frequency - SIP frequency (daily, day_in_a_week, four_times_a_month, day_in_a_fortnight, twice_a_month, monthly, quarterly, half-yearly, yearly)
+ * @param {number} installmentDay - The day of week (1-5 for Mon-Fri) or day of month (1-28)
+ * @param {Set<string>} businessDays - Set of YYYY-MM-DD strings representing market holidays (optional)
+ * @returns {Date} - The next installment date (adjusted for holidays if businessDays provided)
+ */
+export function getNextInstallmentDate(fromDate: Date, frequency: string, installmentDay: number, businessDays?: Set<string>): Date {
+    let nextDate: Date = new Date(fromDate);
+    const isHoliday = (date: Date) => businessDays && businessDays.has(format(date, 'yyyy-MM-dd'));
+    const adjustToNextBusinessDay = (date: Date) => {
+        let d = new Date(date);
+        while (isHoliday(d)) {
+            d = addDays(d, 1);
+        }
+        return d;
+    };
+
+    switch (frequency) {
+        case SIP_FREQUENCY.DAILY:
+            // Next business day
+            nextDate = addDays(nextDate, 1);
+            nextDate = adjustToNextBusinessDay(nextDate);
+            break;
+        case SIP_FREQUENCY.DAY_IN_A_WEEK:
+            // 1=Monday, ..., 5=Friday
+            let dayOfWeek = getDay(nextDate);
+            let targetDay = installmentDay;
+            // JS: 0=Sunday, 1=Monday, ..., 6=Saturday
+            let jsTargetDay = targetDay % 7;
+            let daysToAdd = (jsTargetDay - dayOfWeek + 7) % 7;
+            if (daysToAdd === 0) daysToAdd = 7;
+            nextDate = addDays(nextDate, daysToAdd);
+            nextDate = adjustToNextBusinessDay(nextDate);
+            break;
+        case SIP_FREQUENCY.FOUR_TIMES_A_MONTH:
+            // 4 fixed days per month: 1, 8, 15, 22
+            {
+                const days = [1, 8, 15, 22];
+                let month = getMonth(nextDate);
+                let year = getYear(nextDate);
+                let candidates = days.map(d => new Date(year, month, d)).filter(d => isAfter(d, nextDate));
+                if (candidates.length === 0) {
+                    // Next month
+                    month = (month + 1) % 12;
+                    if (month === 0) year += 1;
+                    candidates = days.map(d => new Date(year, month, d));
+                }
+                nextDate = candidates[0] || new Date(year, month, installmentDay);
+                nextDate = adjustToNextBusinessDay(nextDate);
+            }
+            break;
+        case SIP_FREQUENCY.DAY_IN_A_FORTNIGHT:
+            // Every alternate week on selected weekday (1-5)
+            {
+                let dayOfWeek = getDay(nextDate);
+                let jsTargetDay = installmentDay % 7;
+                let daysToAdd = (jsTargetDay - dayOfWeek + 7) % 7;
+                if (daysToAdd === 0) daysToAdd = 7;
+                nextDate = addDays(nextDate, daysToAdd + 7); // alternate week
+                nextDate = adjustToNextBusinessDay(nextDate);
+            }
+            break;
+        case SIP_FREQUENCY.TWICE_A_MONTH:
+            // 8th and 22nd of each month
+            {
+                const days = [8, 22];
+                let month = getMonth(nextDate);
+                let year = getYear(nextDate);
+                let candidates = days.map(d => new Date(year, month, d)).filter(d => isAfter(d, nextDate));
+                if (candidates.length === 0) {
+                    // Next month
+                    month = (month + 1) % 12;
+                    if (month === 0) year += 1;
+                    candidates = days.map(d => new Date(year, month, d));
+                }
+                nextDate = candidates[0] || new Date(year, month, installmentDay);
+                nextDate = adjustToNextBusinessDay(nextDate);
+            }
+            break;
+        case SIP_FREQUENCY.MONTHLY:
+            {
+                let month = getMonth(nextDate) + 1;
+                let year = getYear(nextDate);
+                let day = installmentDay;
+                if (day > 28) day = 1; // fallback for months without 29-31
+                let candidate = new Date(year, month, day);
+                if (!isAfter(candidate, nextDate)) {
+                    // Next month
+                    month = (month + 1) % 12;
+                    if (month === 0) year += 1;
+                    candidate = new Date(year, month, day);
+                }
+                nextDate = candidate;
+                nextDate = adjustToNextBusinessDay(nextDate);
+            }
+            break;
+        case SIP_FREQUENCY.QUARTERLY:
+            {
+                let month = getMonth(nextDate);
+                let year = getYear(nextDate);
+                let day = installmentDay > 28 ? 1 : installmentDay;
+                let candidate = new Date(year, month + 3, day);
+                nextDate = candidate;
+                nextDate = adjustToNextBusinessDay(nextDate);
+            }
+            break;
+        case SIP_FREQUENCY.HALF_YEARLY:
+            {
+                let month = getMonth(nextDate);
+                let year = getYear(nextDate);
+                let day = installmentDay > 28 ? 1 : installmentDay;
+                let candidate = new Date(year, month + 6, day);
+                nextDate = candidate;
+                nextDate = adjustToNextBusinessDay(nextDate);
+            }
+            break;
+        case SIP_FREQUENCY.YEARLY:
+            {
+                let month = getMonth(nextDate);
+                let year = getYear(nextDate) + 1;
+                let day = installmentDay > 28 ? 1 : installmentDay;
+                let candidate = new Date(year, month, day);
+                nextDate = candidate;
+                nextDate = adjustToNextBusinessDay(nextDate);
+            }
+            break;
+        default:
+            throw new AppError('Unsupported frequency: ' + frequency, HttpStatus.BAD_REQUEST);
+    }
+    return nextDate;
+}
+
+export const TransformSIPOrders = (orders: any, transactions: any) => {
+    return orders.map((order: any) => {
+
+        let transactionForOrder = transactions.find((tx: any) => String(tx.orderId) === String(order._id))
+        return {
+            isActive: order?.sipDetails.isActive,
+            funds: order?.items.map((item: any) => ({
+                id: item?.fundId?._id,
+                name: item?.fundId?.name,
+                amount: item?.amount,
+            })),
+            statusText: TRANSACTION_PLAN_LABELS[order.transactionPlanStatus] || order.transactionPlanStatus,
+            lastInstallmentDate: order?.sipDetails.lastInstallmentDate,
+            nextInstallmentDate: order?.sipDetails.nextInstallmentDate,
+            numberOfInstallments: order?.sipDetails.totalInstallments,
+            completedInstallments: order?.sipDetails.filledInstallments,
+            transactions: transactionForOrder ?? transactionForOrder.map((tx: any) => ({
+                id: tx?._id,
+                fundId: tx?.fundId,
+                amount: tx?.amount,
+                date: formatISODate(tx?.placedAt),
+            }))
+        }
+    })
+}
+
+export const ActivateSIPOrder = (order: any) => {
+    let nextInstallmentDate = getNextInstallmentDate(new Date(), order.sipDetails.frequency, order.sipDetails.installmentDay);
+    updateOrderById(order._id, { transactionPlanStatus: TRANSACTION_PLAN_STATUS.ACTIVE, "sipDetails.isActive": true, "sipDetails.activationDate": new Date(), "sipDetails.nextInstallmentDate": nextInstallmentDate });
+}
+
+export const GenerateSIPInstallment = async (order: any) => {
+    let nextInstallmentDate = getNextInstallmentDate(
+        order.sipDetails.filledInstallments === 0 ? new Date() : order.sipDetails.lastInstallmentDate, 
+        order.sipDetails.frequency, order.sipDetails.installmentDay);
+
+    if (isAfter(nextInstallmentDate, new Date())) {
+        throw new AppError('Next installment date is in the future', HttpStatus.BAD_REQUEST);
+    }
+
+    if (isEqual(format(nextInstallmentDate, 'yyyy-MM-dd'), format(new Date(), 'yyyy-MM-dd'))) {
+        let isAllInstallmentsFilled = order.sipDetails.filledInstallments + 1 >= order.sipDetails.totalInstallments;
+        updateOrderById(order._id, { 
+            "lastInstallmentDate": order.sipDetails.nextInstallmentDate,
+            "sipDetails.nextInstallmentDate": nextInstallmentDate,
+            "sipDetails.filledInstallments": order.sipDetails.filledInstallments + 1,
+            "sipDetails.isActive": isAllInstallmentsFilled ? false : true,
+            transactionPlanStatus: isAllInstallmentsFilled ? TRANSACTION_PLAN_STATUS.COMPLETED : TRANSACTION_PLAN_STATUS.ACTIVE
+        });
+
+        createTransaction({
+            orderId: order._id,
+            investorId: order.investorId,
+            fundId: order.items[0].fundId,
+            amount: order.items[0].amount,
+            transactionType: TRANSACTION_TYPE.BUY,
+            status: TRANSACTION_STATUS.SUCCESS
+        })
+
+        await addToHolding(String(order.investorId), String(order.items[0].fundId), Number(order.items[0].amount), 0);
+    } else {
+        throw new AppError('Next installment date is not today', HttpStatus.BAD_REQUEST);
+    }
+}

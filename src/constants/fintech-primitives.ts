@@ -36,6 +36,9 @@ const ENDPOINTS = {
 
 	CREATE_PATCH_REDEMPTION_ORDER: `/${ENDPOINT_VERSION}/mf_redemptions`,
 
+	CREATE_PATCH_PURCHASE_PLAN_SIP: `/${ENDPOINT_VERSION}/mf_purchase_plans`,
+	GET_PURCHASE_PLAN_SIP: (id: string) => `/${ENDPOINT_VERSION}/mf_purchase_plans/${id}`,
+
 	CREATE_INVESTOR_PROFILE: `/${ENDPOINT_VERSION}/investor_profiles`,
 	UPDATE_INVESTOR_PROFILE: (id: string) => `/${ENDPOINT_VERSION}/investor_profiles/${id}`,
 

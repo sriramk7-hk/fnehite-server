@@ -2,9 +2,9 @@ import express from "express";
 import HttpStatus from "http-status";
 import constantsFP from "../constants/fintech-primitives";
 import { logger } from "../utils/logger";
-import { createMFOrder, updateMFOrder } from "../utils/purchases/mfpurchases";
-import { createOrder, updateOrderById } from "../models/transactionmasters/ordermaster";
-import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId } from "../models/transactionmasters/transactionmaster";
+import { createMFOrder, updateMFOrder, createPurchasePlanSIP } from "../utils/purchases/mfpurchases";
+import { createOrder, updateOrderById, getSIPOrdersForInvestor } from "../models/transactionmasters/ordermaster";
+import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId, getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { ORDER_TYPE, ORDER_STATUS, MF_PURCHASES_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_STATUS } from "../enums/transaction";
@@ -13,6 +13,8 @@ import { addToHolding } from "../models/investormasters/holdingsmaster";
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
 import { createPayment } from "../models/transactionmasters/paymentsmaster";
+import { TRANSACTION_PLAN_STATUS } from "../enums/transaction";
+import { TransformSIPOrders } from "../logic/orders";
 
 const CreateLumpsumPurchase = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
@@ -37,7 +39,7 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
             orderType: ORDER_TYPE.LUMPSUM,
             totalAmount: amount,
             status: ORDER_STATUS.PROCESSING,
-            items: [{ fundId: fund._id, amount: amount, status: MF_PURCHASES_STATUS.PENDING }]
+            items: [{ fundId: fund._id, amount: amount }]
         };
 
         const newOrder = await createOrder(orderObj);
@@ -129,18 +131,10 @@ const CompleteLumpsumOrder = async (req: express.Request, res: express.Response,
             return;
         }
         try {
-            // compute units if possible
-            let units: number | undefined = undefined;
-            if (tx.units && Number(tx.units) > 0) {
-                units = Number(tx.units);
-            } else if (tx.navAtExecution && Number(tx.navAtExecution) > 0) {
-                units = Number(tx.amount) / Number(tx.navAtExecution);
-            }
-
 
             const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.COMPLETED });
             // update holding: add invested amount and units (if computed)
-            await addToHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), units);
+            await addToHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), 0);
 
             // update transaction status
             await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS, paymentId: payment._id });
@@ -210,13 +204,15 @@ const RetryLumpsumPurchase = async (req: express.Request, res: express.Response,
 
 const CreateSIP = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { investorId, isin, amount, frequency, startDate, totalInstallments } = req.body;
+        const { investorId, isin, amount, mandateId, frequency, startDate, totalInstallments } = req.body;
         if (!investorId || !isin || !amount || !frequency || !startDate || !totalInstallments) {
             next(new AppError("Missing required fields: investorId, isin, amount, frequency, startDate, totalInstallments", HttpStatus.BAD_REQUEST));
             return;
         }
 
-        const ip_address = ""
+        const ip_address = req.headers.client_ip;
+
+        console.log("IP Address from headers:", ip_address);
 
         // Fetch local records
         const investor = await getProfileById(investorId);
@@ -233,24 +229,14 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
             sipDetails: {
                 frequency,
                 startDate,
-                totalInstallments
+                totalInstallments,
+                filledInstallments: 0,
+                mandateId
             },
-            items: [{ fundId: fund._id, amount: amount, status: MF_PURCHASES_STATUS.PENDING }]
+            items: [{ fundId: fund._id, amount: amount }]
         };
         const newOrder = await createOrder(orderObj);
-        logger.info('Created local SIP order', { orderId: String(newOrder._id), investorId: String(investor._id), amount });
-
-        // Create local transaction
-        const txObj: any = {
-            orderId: newOrder._id,
-            investorId: investor._id,
-            fundId: fund._id,
-            transactionType: TRANSACTION_TYPE.BUY,
-            amount: amount,
-            status: TRANSACTION_STATUS.PENDING
-        };
-        const newTx = await createTransaction(txObj);
-        logger.info('Created local SIP transaction', { transactionId: String(newTx._id), orderId: String(newOrder._id) });
+        logger.info('Created local SIP order', { orderId: String(newOrder._id), investorId: String(investor._id), amount })
 
         let investmentAccount = await getInvestmentAccountByInvestorProfile(String(investor?._id || ''));
         const payload: any = {
@@ -258,24 +244,21 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
             scheme: fund.isin,
             amount: amount,
             frequency,
-            start_date: startDate,
-            total_installments: totalInstallments,
+            systematic: true,
+            number_of_installments: totalInstallments,
+            installment_day: 1,
+            auto_generate_installments: true,
             user_ip: ip_address
         };
 
-        logger.info('Calling Fintech Primitives create SIP order', { endpoint: constantsFP.ENDPOINTS.CREATE_PATCH_MF_ORDER, payload });
+        logger.info('Calling Fintech Primitives create SIP order', { endpoint: constantsFP.ENDPOINTS.CREATE_PATCH_PURCHASE_PLAN_SIP, payload });
         try {
-            const respData = await createMFOrder(payload);
+            const respData = { id: "sample12442", state: TRANSACTION_PLAN_STATUS.CREATED } // await createPurchasePlanSIP(payload);
             logger.info('Fintech Primitives SIP order response', respData);
-            const externalRef = respData?.id || "";
-            if (externalRef) {
-                await updateTransactionById(String(newTx._id), { mfPurchaseReferenceId: externalRef, status: TRANSACTION_STATUS.PENDING });
-            }
-            await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.PROCESSING });
-            return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: newOrder._id, transactionId: newTx._id, remote: respData });
+            await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.PROCESSING, transactionPlanStatus: respData?.state });
+            return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: newOrder._id, remote: respData });
         } catch (err: any) {
             logger.error('Fintech Primitives SIP order call failed', err.response?.data || err.message || err);
-            await updateTransactionById(String(newTx._id), { status: TRANSACTION_STATUS.FAILED });
             await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.FAILED });
             next(new AppError('Failed to place SIP order with third party', HttpStatus.BAD_GATEWAY));
         }
@@ -285,4 +268,22 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
     }
 };
 
-export { CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, CreateSIP };
+const GetSIPForInvestors = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const { investorId }: { investorId: string } = req.params as any;
+        
+        let sipOrders = await getSIPOrdersForInvestor(investorId);
+        let transactionsBasedOnOrders = await getTransactionsByOrderIds(sipOrders.map((order: any) => String(order._id)));
+
+        let transformedOrders = TransformSIPOrders(sipOrders, transactionsBasedOnOrders);
+
+        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, sipOrders: transformedOrders });
+
+    } catch (error: any) {
+        logger.error('GetSIPForInvestors error', error);
+        next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+};
+
+
+export { CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, CreateSIP, GetSIPForInvestors };

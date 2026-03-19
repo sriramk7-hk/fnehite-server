@@ -7,6 +7,7 @@ const mongoose = DB.getInstance();
 
 const BankAccountMasterSchema = new mongoose.Schema({
     bankAccountMasterId: { type: String, required: false, unique: true },
+    oldBankAccountMasterId: { type: Number, required: false },
     investorProfileId: { type: mongoose.Schema.Types.ObjectId, required: true },
     primaryAccountHolderName: { type: String, required: true },
     accountNumber: { type: String, required: true },

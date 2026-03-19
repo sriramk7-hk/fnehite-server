@@ -13,33 +13,6 @@ async function InitializeServer() {
 		await AddPreloadedIndividualMutualFunds()
 		await AddPreloadedBundleMutualFunds()
 
-		console.log("PRE VERIFICATION TEST")
-		// let res = await CybrillaPOAGateWayServiceClient.post('/poa/pre_verifications', {
-		//     "investor_identifier": "ABCPD3751E",
-		//     "pan": {
-		//         "value": "ABCPD3751E"
-		//     },
-		//     "name": {
-		//         "value": "Vicky"
-		//     },
-		//     "date_of_birth": {
-		//         "value": "2000-01-01"
-		//     },
-		//     "bank_accounts": [       
-		//         {
-		//             "value": {
-		//                 "account_number": "92001091294",
-		//                 "ifsc_code": "UTIB0003093",
-		//                 "account_type": "savings",
-		//                 "bank_account_proof":  null                
-		//             },
-		//             "verify_manually_if_required": false
-		//         }
-		//     ]
-		// })
-
-		// console.log("Test pre-verification response:", res.data);
-
 	} catch (error: any) {
 		if (error.response) {
 		    logger.error(error.response.data && error.response.data.error ? error.response.data.error : "");    // This is your specific server error body

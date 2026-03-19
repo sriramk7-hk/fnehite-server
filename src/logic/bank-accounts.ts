@@ -48,6 +48,7 @@ async function InitializeBankAccountMaster(investorProfileId: string, investorPr
         if (resBankAccount && resBankAccount.id) {
             investorObj = await createBankAccountMaster({
                 bankAccountMasterId: resBankAccount.id,
+                oldBankAccountMasterId: resBankAccount.old_id,
                 investorProfileId: investorProfileIdDb,
                 primaryAccountHolderName: bankAccountObj.primaryAccountHolderName,
                 accountNumber: bankAccountObj.accountNumber,
