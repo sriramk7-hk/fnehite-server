@@ -23,6 +23,8 @@ export async function generateSIPInstallments() {
     try {
         const activeOrders = await getActiveSIPOrders();
 
+        console.log(`Found ${activeOrders.length} active SIP orders to process for installment generation.`);
+
         activeOrders.forEach( async (order: any) => {
             await GenerateSIPInstallment(order);
             logger.info(`Generating installment for SIP Order ID: ${order._id}, Investor ID: ${order.investorId}, Next Installment Date: ${order.sipDetails.nextInstallmentDate}`);

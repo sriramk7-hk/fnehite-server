@@ -5,6 +5,7 @@ import { AddPreloadedBundleMutualFunds, AddPreloadedIndividualMutualFunds } from
 import { logger } from "./logger"
 import express from "express"
 import { customAlphabet } from 'nanoid';
+import { StartWorker } from "../worker/worker";
 
 async function InitializeServer() {
 	try {
@@ -12,6 +13,8 @@ async function InitializeServer() {
 		await AddPreloadedAMCs()
 		await AddPreloadedIndividualMutualFunds()
 		await AddPreloadedBundleMutualFunds()
+
+		StartWorker();
 
 	} catch (error: any) {
 		if (error.response) {

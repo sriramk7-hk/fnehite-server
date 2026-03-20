@@ -9,9 +9,8 @@ import constants from "../constants"
 const WITH_TOKEN = (router: express.Router) => {
     router.get("/fetch/individual/funds", CatchAsync(GetIndividualMutualFunds))
     router.get("/fetch/bundled/funds", CatchAsync(GetBundleMutualFunds))
-    router.get("/fetch/sips", CatchAsync(GetSIPForInvestors))
+    router.get("/fetch/sips/:investorId", CatchAsync(GetSIPForInvestors))
 
-    
     router.post("/purchase/lumpsum", CatchAsync(CreateLumpsumPurchase))
     router.post("/purchase/complete", CatchAsync(CompleteLumpsumOrder))
     router.post("/purchase/retry", CatchAsync(RetryLumpsumPurchase))
