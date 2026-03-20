@@ -6,9 +6,46 @@ import { DEFAULT_ISD } from "../enums/investormasters";
 import { createProfile } from "../models/investormasters/investorprofilemaster";
 import { createEmailMaster } from "../models/investormasters/emailmaster";
 import { createPhoneNumberMaster } from "../models/investormasters/phonenumbermaster";
+import { createAddress } from "../utils/investment/addresses";
+import { createAddressesMaster } from "../models/investormasters/addressmaster";
 import constants from "../constants";
 import { INVESTOR_TYPE, TAX_STATUS } from "../enums/investormasters";
 import { logger } from "../utils/logger";
+
+async function InitializeAddressMaster(investorProfileId: string, investorProfileIdDb: string, addressObj: any) {
+    try {
+        let resAddress = await createAddress({
+            profile: investorProfileId,
+            line1: addressObj.addressLine1,
+            line2: addressObj.addressLine2,
+            country: addressObj.countryCode,
+            postal_code: addressObj.postalCode,
+            nature: addressObj.natureOfAddress
+        })
+
+        if (resAddress && resAddress.id) {
+            await createAddressesMaster({
+                addressMasterId: resAddress.id,
+                investorProfileId: investorProfileIdDb,
+                addressLine1: addressObj.addressLine1,
+                addressLine2: addressObj.addressLine2,
+                city: addressObj.city,
+                state: addressObj.state,
+                country: addressObj.country,
+                countryCode: addressObj.countryCode,
+                postalCode: addressObj.postalCode,
+                natureOfAddress: addressObj.natureOfAddress,
+                isVerified: false,
+            });
+
+            return resAddress;
+        }
+    } catch (error: any) {
+        logger.error("Error initializing address master:", error.response?.data || error.message);
+    }
+
+    return null;
+}
 
 async function InitializeEmailMaster(investorProfileId: string, investorProfileIdDb: string, email: string) {
      let resEmailAddress = await createEmailAddress({
@@ -132,4 +169,4 @@ const InitializeInvestorProfileMember = async (memberObj: Record<string, any>) =
 
 
 
-export {  InitializeInvestorProfile, InitializeInvestorProfileMember }
+export {  InitializeInvestorProfile, InitializeInvestorProfileMember, InitializeAddressMaster }

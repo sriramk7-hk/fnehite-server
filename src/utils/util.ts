@@ -14,7 +14,26 @@ async function InitializeServer() {
 		await AddPreloadedIndividualMutualFunds()
 		await AddPreloadedBundleMutualFunds()
 
-		StartWorker();
+		// StartWorker();
+
+		// let res = await FintechPrimitivesServiceClient.post('/api/pg/mandates', {
+		// 	"mandate_type": "E_MANDATE",
+		// 	"bank_account_id": 13,
+		// 	"mandate_limit": 100,
+		// 	"provider_name": "CYBRILLAPOA"
+		// })
+
+		// let res = await FintechPrimitivesServiceClient.post('/api/pg/payments/emandate/auth', {
+		// 	"mandate_id": 1,
+		// 	"payment_postback_url": "https://example.com/"
+		// })
+
+		// let res = await FintechPrimitivesServiceClient.put('/v2/notification_webhooks/ntwh_f949c25bb6a9402d9f8f3bdfdec5f323', {
+		// 	"status": "enabled",
+		// 	url: "https://5d09-183-82-178-91.ngrok-free.app/webhooks/v1/mandate"
+		// })
+
+		// console.log("Create Mandate:", res.data);
 
 	} catch (error: any) {
 		if (error.response) {

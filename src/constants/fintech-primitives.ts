@@ -2,6 +2,12 @@ import constants from "../constants"
 import dotenv from 'dotenv';
 dotenv.config({ quiet: true });
 
+const API_VERSION = "v1"
+const API = "api"
+const webhooks = "webhooks"
+
+const API_BASE_URL = `/${API}/${API_VERSION}`
+const WEBHOOKS_BASE_URL = `/${webhooks}/${API_VERSION}`
 const FINTECH_PRIMITIVES_TARGET = constants.DEVELOPMENT
 
 const SANDBOX_URL = "https://s.finprim.com"
@@ -66,11 +72,27 @@ const ENDPOINTS = {
 	AUTHORIZE_MANDATE:  '/api/pg/payments/emandate/auth',
 	GET_MANDATE: (id: string) => `/api/pg/mandates/${id}`,
 	GET_ALL_MANDATES: `/api/pg/mandates`,
-	CANCEL_MANDATE: (id: string) => `/api/pg/mandates/${id}/cancel`
+	CANCEL_MANDATE: (id: string) => `/api/pg/mandates/${id}/cancel`,
+
+	// Webhooks endpoints
+	CREATE_NOTIFICATION_WEBHOOK: `/${ENDPOINT_VERSION}/notification_webhooks`,
+
 }
 
 const POA_ENDPOINTS = {
 	PRE_VERIFICATION: "/poa/pre_verifications"
 }
 
-export default { BASE_URL, REDIS_CACHE_KEYS, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET }
+const POST_BACK_URLS = {
+	MANDATE_SUCCESS: "https://sriramk7-hk.github.io/finhite-mandate-success/"
+}
+
+const WEBHOOKS_URLS = {
+	MANDATE: `https://5d09-183-82-178-91.ngrok-free.app${WEBHOOKS_BASE_URL}/mandate`
+}
+
+const MANDATE_THIRD_PARTY_PROVIDER = "CYBRILLAPOA"
+const ENABLED = "enabled"
+const DISABLED = "disabled"
+
+export default { BASE_URL, ENABLED, DISABLED, REDIS_CACHE_KEYS, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET, MANDATE_THIRD_PARTY_PROVIDER, POST_BACK_URLS, WEBHOOKS_URLS, API_BASE_URL, WEBHOOKS_BASE_URL,  }

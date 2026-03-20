@@ -14,7 +14,9 @@ const OrderSchema = new mongoose.Schema({
     bundleId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, default: null },
     totalAmount: { type: mongoose.Schema.Types.Decimal128 },
     status: { type: String, enum: Object.values(ORDER_STATUS) },
-    transactionPlanStatus: { type: String, enum: Object.values(TRANSACTION_PLAN_STATUS) }, 
+    transactionPlanStatus: { type: String, enum: Object.values(TRANSACTION_PLAN_STATUS) },
+    isLinkedToGoal: { type: Boolean, default: false },
+    goalId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.GOALS, default: null },
     sipDetails: {
         frequency: { type: String, enum: Object.values(SIP_FREQUENCY) },
         installmentDay: { type: Number },
@@ -69,9 +71,20 @@ export const getActiveSIPOrders = async () => {
     return await OrderModel.find({ orderType: ORDER_TYPE.SIP, transactionPlanStatus: TRANSACTION_PLAN_STATUS.ACTIVE });
 }
 
+export const getOrdersByGoalIds = async (ids: string[]) => {
+    const idObjs = ids.map(id => DB.getObjectId(id));
+    return await OrderModel.find({ goalId: { $in: idObjs } });
+}
+
 export const updateOrdersByIds = async (ids: string[], updateObj: Record<string, any>) => {
     const idObjs = ids.map(id => DB.getObjectId(id));
     return await OrderModel.updateMany({ _id: { $in: idObjs } }, updateObj);
+}
+
+export const assignGoalToOrders = async (orderIds: string[], goalId: string) => {
+    const goalIdObj = DB.getObjectId(goalId);
+    const orderIdObjs = orderIds.map(id => DB.getObjectId(id));
+    return await OrderModel.updateMany({ _id: { $in: orderIdObjs } }, { goalId: goalIdObj, isLinkedToGoal: true });
 }
 
 export const bulkWriteOrders = async (operations: any[]) => {

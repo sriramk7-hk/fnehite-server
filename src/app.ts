@@ -14,6 +14,8 @@ import morgan from "morgan"
 import passportHelper from "./utils/passport"
 import passport from "passport"
 import { InitializeServer, getClientIpFromRequest } from "./utils/util"
+import { InitializeWebhooks } from "./webhooks"
+import fintechPrimitives from "./constants/fintech-primitives"
 
 const app = express()
 const PORT = process.env.PORT
@@ -41,8 +43,9 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use('/api/v1', router.WITH_OUT_TOKEN())
-app.use('/api/v1', router.WITH_TOKEN(JWTpassportInstance));
+app.use(fintechPrimitives.API_BASE_URL, router.WITH_OUT_TOKEN())
+app.use(`${fintechPrimitives.API_BASE_URL}`, router.WITH_TOKEN(JWTpassportInstance));
+app.use(`${fintechPrimitives.WEBHOOKS_BASE_URL}`, InitializeWebhooks())
 
 app.use(GlobalErrorHandler)
 

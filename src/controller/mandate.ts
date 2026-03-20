@@ -6,6 +6,12 @@ import constants from "../constants";
 import { MANDATE_STATUS } from "../enums/transaction";
 import { TransformRawMandateData } from "../logic/investors";
 import { generateMandateDatesBasedOnYear } from "../utils/transactions/mandate";
+import { createMandateMaster, authorizeMandate } from "../utils/transactions/mandate";
+import { MANDATE_TYPE } from "../enums/transaction";
+import { getBankAccountById } from "../models/investormasters/bankaccountmaster";
+import fintechPrimitives from "../constants/fintech-primitives";
+import { createWebhook } from "../utils/events/webooks";
+import { MANDATE_EVENTS } from "../webhooks/mandate";
 
 // Create Mandate
 const CreateMandate = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -24,13 +30,26 @@ const CreateMandate = async (req: express.Request, res: express.Response, next: 
             startDate, endDate
         });
 
-        // Authorize mandate with fintech primitives
+        let bankAccount = await getBankAccountById(bankAccountId);
+        if (!bankAccount) {
+            next(new AppError("Invalid bank account", HttpStatus.BAD_REQUEST));
+            return;
+        }
 
-        await updateMandate(String(mandate._id), { status: MANDATE_STATUS.ACTIVE })
+        let respData = await createMandateMaster({
+            mandate_type: MANDATE_TYPE.E_MANDATE,
+			bank_account_id: bankAccount?.oldBankAccountMasterId,
+			mandate_limit: maxAmount,
+			provider_name: fintechPrimitives.MANDATE_THIRD_PARTY_PROVIDER,
+        })
 
-        let updatedMandateObj = await getMandateById(String(mandate._id));
-        let mandateObj = TransformRawMandateData(updatedMandateObj);
-        mandateObj.isActive = true; // Since we are immediately authorizing the mandate after creation
+        console.log("Create Mandate Response from Fintech Primitives:", respData);
+
+        if (respData && respData.id) {
+            await updateMandate(String(mandate._id), { mandateReferenceId: respData.mandate_ref, mandateOldReferenceId: respData.id });
+        }
+        
+        let mandateObj = TransformRawMandateData(mandate);
         res.status(HttpStatus.OK).send({ message: constants.SUCCESS, mandate: mandateObj });
     } catch (err) {
         console.log("Error creating mandate:", err);
@@ -71,14 +90,29 @@ const GetMandateById = async (req: express.Request, res: express.Response, next:
 }
 
 const AuthorizeMandate = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const _id = req.params.mandateId as string;
-    if (!_id) {
+    const { mandateId } = req.body as any;
+
+    console.log("AuthorizeMandate called with mandateId:", mandateId, req.body);
+    if (!mandateId) {
         next(new AppError("Please provide valid mandate id", HttpStatus.BAD_REQUEST));
         return;
     }
     try {
-        await updateMandate(String(_id), { status: MANDATE_STATUS.ACTIVE });
-        res.status(HttpStatus.OK).send({ message: constants.SUCCESS });
+
+        let mandate = await getMandateById(mandateId);
+
+        let respData = await authorizeMandate({
+            mandate_id: mandate?.mandateOldReferenceId,
+            payment_postback_url: fintechPrimitives.POST_BACK_URLS.MANDATE_SUCCESS
+        })
+
+        if (respData && respData.token_url) {
+            await createWebhook(fintechPrimitives.WEBHOOKS_URLS.MANDATE, MANDATE_EVENTS.MANDATE_APPROVED);
+            res.status(HttpStatus.OK).send({ message: constants.SUCCESS, authorizationUrl: respData.token_url });
+            return;
+        }
+
+        next(new AppError("Failed to authorize mandate", HttpStatus.BAD_REQUEST));
     } catch (err) {
         next(new AppError("Failed to authorize mandate", HttpStatus.BAD_REQUEST));
     }

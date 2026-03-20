@@ -22,7 +22,10 @@ const RELATIONAL_DB_NAMES = {
     AMCS: "amc",
     ORDERS: "order",
     MANDATES: "mandates",
-    HOLDINGS: "holdings"
+    HOLDINGS: "holdings",
+    GOALS: "goals",
+    WEBHOOKS_NOTIFICATIONS: "webhooksnotifications",
+    WEBHOOKS_EVENTS: "webhooksevents"
 }
 
 const ERROR_TYPES = {

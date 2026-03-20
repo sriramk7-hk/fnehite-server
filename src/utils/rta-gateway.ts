@@ -23,6 +23,7 @@ async function getStates() {
 
 	let states = []
 
+	console.log("States Response:", res.data);
 	if (res.data && Array.isArray(res.data.states)) {
 		for (let state of res.data.states) {
 			states.push({ ansiCode: state.state_code, name: state.name, countryCode: state.country_ansi_code })

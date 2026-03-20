@@ -7,6 +7,8 @@ import { getFirstZodError } from '../utils/error-handler';
 
 const validate = (schema: ZodObject) => async (req: Request, res: Response, next: NextFunction) => {
     try {
+
+        console.log("Request Body:", req.body);
         const result = schema.safeParse({ body: req.body, query: req.query, params: req.params });
 
         if (!result.success) {

@@ -9,8 +9,8 @@ async function createMFOrder(payload: any) {
 		logger.info('Fintech Primitives MF create response', resp.data);
 		return resp.data;
 	} catch (error: any) {
-		logger.error("Error creating bank account:", error.response?.data || error.message || error);
-        throw new Error("Failed to create bank account");
+		logger.error("Error creating MF Order:", error.response?.data || error.message || error);
+        throw new Error("Failed to MF Order");
 	}
 }
 

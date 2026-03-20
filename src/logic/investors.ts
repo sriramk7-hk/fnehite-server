@@ -4,6 +4,7 @@ import { formatISODate } from "../utils/util";
 import { getTotalInvestmentByInvestorIds } from "../models/investormasters/holdingsmaster";
 import { getAllMandates } from "../models/transactionmasters/mandatemaster";
 import { MANDATE_STATUS } from "../enums/transaction";
+import { getAllAddresses } from "../models/investormasters/addressmaster";
 
 const TransformRawMandateData = (mandate: any) => {
     return {
@@ -26,11 +27,13 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
     let bankAccounts = await getBankAccounts()
     let investments = await getTotalInvestmentByInvestorIds(data.map((val: any) => val._id), true)
     let mandates = await getAllMandates()
+    let addresses = await getAllAddresses()
 
     let investors = data.map((val: any) => {
 
         let userBankAccounts = bankAccounts.filter((bankAccount: any) => bankAccount.investorProfileId.toString() === val._id.toString());
         let userMandates = mandates.filter((mandate: any) => mandate.investorId.toString() === val._id.toString());
+        let userAddresses = addresses.find((address: any) => address.investorProfileId.toString() === val._id.toString());
 
         let userInfoObj = val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS ? {
                 id: val._id,
@@ -46,6 +49,15 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
             ...userInfoObj,
             pan: val.pan,
             isPanVerified: val.isPANVerified,
+            address: userAddresses ? {
+                addressLine1: userAddresses.addressLine1,
+                addressLine2: userAddresses.addressLine2,
+                city: userAddresses.city,
+                state: userAddresses.state,
+                country: userAddresses.country,
+                postalCode: userAddresses.postalCode,
+                natureOfAddress: userAddresses.natureOfAddress,
+            } : null,
             isMember: val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS,
             dateOfBirth: formatISODate(val.dateOfBirth),
             investedAmount: foldingInfo?.totalInvested || 0,

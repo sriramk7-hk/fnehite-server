@@ -9,7 +9,7 @@ const GET_ALL_MANDATES_ENDPOINT = fintechPrimitives.ENDPOINTS.GET_ALL_MANDATES;
 const CANCEL_MANDATE_ENDPOINT = fintechPrimitives.ENDPOINTS.CANCEL_MANDATE
 const AUTHORIZE_MANDATE_ENDPOINT = fintechPrimitives.ENDPOINTS.AUTHORIZE_MANDATE
 
-async function createMandate(payload: any) {
+async function createMandateMaster(payload: any) {
 	try {
 		logger.info('Calling Fintech Primitives create mandate', { endpoint: CREATE_MANDATE_ENDPOINT, payload });
 		const resp = await FintechPrimitivesServiceClient.post(CREATE_MANDATE_ENDPOINT, payload);
@@ -21,7 +21,7 @@ async function createMandate(payload: any) {
 	}
 }
 
-async function authorizeMandate(id: string, payload: any) {
+async function authorizeMandate(payload: any) {
     try {
         logger.info('Calling Fintech Primitives authorize mandate', { endpoint: AUTHORIZE_MANDATE_ENDPOINT, payload });
         const resp = await FintechPrimitivesServiceClient.post(AUTHORIZE_MANDATE_ENDPOINT, payload);
@@ -81,4 +81,4 @@ export function generateMandateDatesBasedOnYear(years: number = 15) {
 	};
 }
 
-export { createMandate, getMandateById, getAllMandates, cancelMandate, authorizeMandate }
+export { createMandateMaster, getMandateById, getAllMandates, cancelMandate, authorizeMandate }

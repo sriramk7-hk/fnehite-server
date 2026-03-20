@@ -46,7 +46,6 @@ async function createVerificationTransaction(obj: Record<string, any>) {
 }
 
 async function findVerificationByInvestorAndIdentifiers(investorProfileId: string, identifiers: Record<string, any>) {
-    console.log(identifiers)
     const query: any = { investorProfileId: DB.getObjectId(investorProfileId) };
     if (identifiers.pan) query["pan.value"] = identifiers.pan;
     if (identifiers.accountNumber) query["bank.accountNumber"] = identifiers.accountNumber;

@@ -7,26 +7,26 @@ import { getCountries, getStates, getAMCs, getPincodeInformation, getIFSCInforma
 const GetCountries = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const countries = await getCountries()
     
-    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, data: {countries} });
+    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, countries });
 }
 
 const GetStates = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const states = await getStates()
     
-    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, data: {states} });
+    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, states });
 }
 
 const GetAMCs = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const amcs = await getAMCs()
     
-    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, data: {amcs} });
+    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, amcs });
 }
 
 const GetPinCodeInformation = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const pincode = req.params.pincode as string
     const pincodeInformation = await getPincodeInformation(pincode)
     
-    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, data: {pincodeInformation} });
+    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, pincodeInformation });
 }
 
 const GetIFSCInformation = async (req: express.Request, res: express.Response, next: express.NextFunction) => {

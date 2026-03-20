@@ -15,7 +15,7 @@ async function createPreVerification(obj: any) {
 
         payload.investor_identifier = obj.investor_identifier || obj.pan || undefined;
 
-        if (obj.pan) payload.pan = { value: obj.pan };
+        if (obj.pan || obj.investor_identifier) payload.pan = { value: obj.pan || obj.investor_identifier };
         if (obj.name) payload.name = { value: obj.name };
         if (obj.dob) payload.date_of_birth = { value: obj.dob };
 
@@ -35,7 +35,7 @@ async function createPreVerification(obj: any) {
         const response = await CybrillaPOAGateWayServiceClient.post(fintechPrimitives.POA_ENDPOINTS.PRE_VERIFICATION, payload);
         return response.data;
     } catch (error: any) {
-        console.log(error)
+        console.log(error?.response?.data?.error || error.message || error);
         throw new Error(error?.response?.data?.message || 'Pre-verification call failed');
     }
 }
@@ -88,7 +88,7 @@ function parsePreVerificationResponse(resp: any) {
     }
 
     // 4. Bank Accounts Detection
-    let verifiedAccount = { accountNumber: "", ifsc: "", isVerified: false, status: "", error: "", code: "" }
+    let verifiedAccount = { accountNumber: "", ifsc: "", isVerified: false, status: "", errorReason: "", errorCode: "" }
     
     const bankAccount = resp?.bank_accounts && resp.bank_accounts[0] ? resp.bank_accounts[0] : null
 
@@ -101,8 +101,8 @@ function parsePreVerificationResponse(resp: any) {
             ifsc: bankAccount?.value?.ifsc_code,
             status: bankAccount?.status,
             isVerified: isBankVerified,
-            error: bankAccount?.status === VERIFICATION_STATUS.FAILED ? bankAccount?.reason : null,
-            code: bankAccount?.status === VERIFICATION_STATUS.FAILED ? bankAccount?.code : null
+            errorReason: bankAccount?.status === VERIFICATION_STATUS.FAILED ? bankAccount?.reason : null,
+            errorCode: bankAccount?.status === VERIFICATION_STATUS.FAILED ? bankAccount?.code : null
         };   
     }
 

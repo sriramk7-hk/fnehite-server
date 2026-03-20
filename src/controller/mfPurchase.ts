@@ -63,14 +63,12 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
             mf_investment_account: investmentAccount?.investaccountMasterId || "",
             scheme: fund.isin,
             amount: amount,
-            user_ip: ip_address
+            user_ip: ip_address,
+            gateway: "ondc"
         };
 
-        logger.info('Calling Fintech Primitives create MF order', { endpoint: constantsFP.ENDPOINTS.CREATE_PATCH_MF_ORDER, payload });
-
         try {
-            const respData = { id: "order_12345", old_id: 1 } // await createMFOrder(payload);
-            logger.info('Fintech Primitives MF order response', respData);
+            const respData = await createMFOrder(payload);  // { id: "order_12345", old_id: 1 }
 
             // Update local transaction/order with external reference if provided
             const externalRef = respData?.id || "";

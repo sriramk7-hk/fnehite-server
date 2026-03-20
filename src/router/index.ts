@@ -11,6 +11,7 @@ import bankAccounts from "./bank-accounts";
 import holdings from "./holdings"
 import transactions from "./transactions"
 import mandate from "./mandate"
+import addresses from "./address"
 
 const WITH_TOKEN = (JWTpassportInstance: passport.PassportStatic): express.Router => {
     const router = express.Router()
@@ -23,6 +24,7 @@ const WITH_TOKEN = (JWTpassportInstance: passport.PassportStatic): express.Route
     holdings.WITH_TOKEN(router)
     transactions.WITH_TOKEN(router)
     mandate.WITH_TOKEN(router)
+    addresses.WITH_TOKEN(router)
     return router;
 }
 

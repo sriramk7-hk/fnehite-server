@@ -3,7 +3,7 @@ import cron from "node-cron";
 
 const StartWorker = () => {
     console.log("Worker started and scheduled tasks are set up.");
-    cron.schedule("*/1 * * * *", async () => {
+    cron.schedule("*/15 * * * *", async () => {
         await activateCreatedSIPOrders();
         await generateSIPInstallments();
     });
