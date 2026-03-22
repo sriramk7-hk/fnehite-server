@@ -30,3 +30,8 @@ export const getWebhooksNotificationByMasterId = async (webhooksMasterId: string
 export const getWebhooksNotificationsByEventUrl = async (event: string) => {
     return await WebhooksNotificationModel.findOne({ event });
 }
+
+export const updateWebhooksNotificationStatus = async (id: string, payload: Record<string, any>) => {
+    let ObjId = DB.getObjectId(id);
+    return await WebhooksNotificationModel.findOneAndUpdate({ _id: ObjId }, { ...payload }, { new: true });
+}

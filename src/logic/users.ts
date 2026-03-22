@@ -11,6 +11,7 @@ import { createAddressesMaster } from "../models/investormasters/addressmaster";
 import constants from "../constants";
 import { INVESTOR_TYPE, TAX_STATUS } from "../enums/investormasters";
 import { logger } from "../utils/logger";
+import fintechPrimitives from "../constants/fintech-primitives";
 
 async function InitializeAddressMaster(investorProfileId: string, investorProfileIdDb: string, addressObj: any) {
     try {
@@ -100,6 +101,12 @@ async function InitializeInvestorProfile(userObj: Record<string, any>) {
             pep_details: userObj.politicallyExposed,
             ip_address: "",
             tax_status: TAX_STATUS.RESIDENT_INDIVIDUAL,
+            country_of_birth: fintechPrimitives.INDIA_ANSI_CODE,
+            first_tax_residency: {
+				country: fintechPrimitives.INDIA_ANSI_CODE,
+				taxid_type: "pan",
+				taxid_number: userObj.pan
+			}
         })
 
         if (resInvestorProfile && resInvestorProfile.id) {

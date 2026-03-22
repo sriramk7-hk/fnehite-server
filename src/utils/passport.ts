@@ -4,6 +4,7 @@ import { Request, Response, NextFunction } from 'express';
 import HttpStatus from 'http-status';
 import { AppError } from './error-handler';
 import { getUserInfoByAuthId } from '../models/authorisationmanagement';
+import { getProfileByUserId } from '../models/investormasters/investorprofilemaster';
 
 import { Strategy as JwtStrategy, ExtractJwt, StrategyOptions } from 'passport-jwt';
 
@@ -30,14 +31,16 @@ const init = (passport: passport.PassportStatic) => {
     passport.use(new JwtStrategy(opts, async (jwt_payload: AccessTokenPayload, done) => {
         try {
             const user = await getUserInfoByAuthId(jwt_payload.user);
-
+            
             if (user) {
                 const ui: any = (user as any).userInfo;
+                const investorProfile = await getProfileByUserId(ui?._id);
                 let userInfo = {
                     id: jwt_payload.user,
                     is_active: true,
                     userInfoId: ui?._id,
                     clientId: ui?.clientId,
+                    investorProfileId: investorProfile?._id
                 };
                 return done(null, userInfo);
             } else {

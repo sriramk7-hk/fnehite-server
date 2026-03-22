@@ -7,7 +7,7 @@ import { createOrder, updateOrderById, getSIPOrdersForInvestor } from "../models
 import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId, getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
-import { ORDER_TYPE, ORDER_STATUS, MF_PURCHASES_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_STATUS } from "../enums/transaction";
+import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_STATUS } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { addToHolding } from "../models/investormasters/holdingsmaster";
 import { AppError } from "../utils/error-handler";
@@ -38,7 +38,7 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
             investorId: investor._id,
             orderType: ORDER_TYPE.LUMPSUM,
             totalAmount: amount,
-            status: ORDER_STATUS.PROCESSING,
+            status: ORDER_STATUS.UNDER_REVIEW,
             items: [{ fundId: fund._id, amount: amount }]
         };
 
@@ -64,7 +64,6 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
             scheme: fund.isin,
             amount: amount,
             user_ip: ip_address,
-            gateway: "ondc"
         };
 
         try {
@@ -74,11 +73,10 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
             const externalRef = respData?.id || "";
             const oldExternalRef = respData?.old_id || 0;
             if (externalRef) {
-                await updateTransactionById(String(newTx._id), { mfPurchaseReferenceId: externalRef, mfPurchaseOldReferenceId: oldExternalRef, status: TRANSACTION_STATUS.PENDING });
+                await updateTransactionById(String(newTx._id), { mfPurchaseReferenceId: externalRef, mfPurchaseOldReferenceId: oldExternalRef });
             }
-
-            // Depending on API response, set order status
-            await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.PROCESSING });
+            
+            await updateOrderById(String(newOrder._id), { status: respData?.state }); 
 
             return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: newOrder._id, transactionId: newTx._id });
         } catch (err: any) {
@@ -130,14 +128,14 @@ const CompleteLumpsumOrder = async (req: express.Request, res: express.Response,
         }
         try {
 
-            const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.COMPLETED });
+            const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.SUCCESSFUL });
             // update holding: add invested amount and units (if computed)
             await addToHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), 0);
 
             // update transaction status
             await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS, paymentId: payment._id });
 
-            await updateMFOrder({ id: tx.mfPurchaseReferenceId, status: MF_PURCHASES_STATUS.CONFIRMED });
+            await updateMFOrder({ id: tx.mfPurchaseReferenceId, status: ORDER_STATUS.CONFIRMED });
         } catch (e: any) {
             logger.error('Error updating transaction or holdings for tx', { txId: String(tx._id), error: e });
         }
@@ -186,7 +184,7 @@ const RetryLumpsumPurchase = async (req: express.Request, res: express.Response,
             if (externalRef) {
                 await updateTransactionById(String(tx._id), { mfPurchaseReferenceId: externalRef, status: TRANSACTION_STATUS.PENDING });
             }
-            await updateOrderById(String(orderId), { status: ORDER_STATUS.PROCESSING });
+            await updateOrderById(String(orderId), { status: ORDER_STATUS.SUBMITTED });
             return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId, transactionId: tx._id, remote: respData });
         } catch (err: any) {
             logger.error('Retry MF order call failed', err.response?.data || err.message || err);
@@ -223,7 +221,7 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
             investorId: investor._id,
             orderType: ORDER_TYPE.SIP,
             totalAmount: amount,
-            status: ORDER_STATUS.PROCESSING,
+            transactionPlanStatus: TRANSACTION_PLAN_STATUS.CREATED,
             sipDetails: {
                 frequency,
                 startDate,
@@ -253,11 +251,11 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
         try {
             const respData = { id: "sample12442", state: TRANSACTION_PLAN_STATUS.CREATED } // await createPurchasePlanSIP(payload);
             logger.info('Fintech Primitives SIP order response', respData);
-            await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.PROCESSING, transactionPlanStatus: respData?.state });
+            await updateOrderById(String(newOrder._id), { transactionPlanStatus: respData?.state });
             return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: newOrder._id, remote: respData });
         } catch (err: any) {
             logger.error('Fintech Primitives SIP order call failed', err.response?.data || err.message || err);
-            await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.FAILED });
+            await updateOrderById(String(newOrder._id), { transactionPlanStatus: TRANSACTION_PLAN_STATUS.FAILED });
             next(new AppError('Failed to place SIP order with third party', HttpStatus.BAD_GATEWAY));
         }
     } catch (error: any) {

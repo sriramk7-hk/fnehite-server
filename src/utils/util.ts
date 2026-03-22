@@ -6,6 +6,7 @@ import { logger } from "./logger"
 import express from "express"
 import { customAlphabet } from 'nanoid';
 import { StartWorker } from "../worker/worker";
+import { RegisterWebhooks } from "../scripts/init-webhooks"
 
 async function InitializeServer() {
 	try {
@@ -13,6 +14,7 @@ async function InitializeServer() {
 		await AddPreloadedAMCs()
 		await AddPreloadedIndividualMutualFunds()
 		await AddPreloadedBundleMutualFunds()
+		// await RegisterWebhooks();
 
 		// StartWorker();
 
@@ -28,12 +30,25 @@ async function InitializeServer() {
 		// 	"payment_postback_url": "https://example.com/"
 		// })
 
-		// let res = await FintechPrimitivesServiceClient.put('/v2/notification_webhooks/ntwh_f949c25bb6a9402d9f8f3bdfdec5f323', {
-		// 	"status": "enabled",
-		// 	url: "https://5d09-183-82-178-91.ngrok-free.app/webhooks/v1/mandate"
+		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchases')
+
+		let res = await FintechPrimitivesServiceClient.patch('/v2/mf_purchases', {
+			id: "mfp_49daa192c3874513864e1792fbc44a99",
+		})
+
+		// let res = await FintechPrimitivesServiceClient.patch('/v2/investor_profiles', {
+		// 	"id": "invp_e4ed0a3d5deb4cada12a667c825c381c",
+  		// 	"pan": "LLJPK3751M",
+		// 	"first_tax_residency": {
+		// 		"country": "IN",
+		// 		"taxid_type": "pan",
+		// 		"taxid_number": "LLJPK3751M"
+		// 	},
 		// })
 
-		// console.log("Create Mandate:", res.data);
+		console.log("Create Mandate:", res.data);
+
+
 
 	} catch (error: any) {
 		if (error.response) {

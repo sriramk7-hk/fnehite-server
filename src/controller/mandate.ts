@@ -10,8 +10,6 @@ import { createMandateMaster, authorizeMandate } from "../utils/transactions/man
 import { MANDATE_TYPE } from "../enums/transaction";
 import { getBankAccountById } from "../models/investormasters/bankaccountmaster";
 import fintechPrimitives from "../constants/fintech-primitives";
-import { createWebhook } from "../utils/events/webooks";
-import { MANDATE_EVENTS } from "../webhooks/mandate";
 
 // Create Mandate
 const CreateMandate = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -107,7 +105,6 @@ const AuthorizeMandate = async (req: express.Request, res: express.Response, nex
         })
 
         if (respData && respData.token_url) {
-            await createWebhook(fintechPrimitives.WEBHOOKS_URLS.MANDATE, MANDATE_EVENTS.MANDATE_APPROVED);
             res.status(HttpStatus.OK).send({ message: constants.SUCCESS, authorizationUrl: respData.token_url });
             return;
         }

@@ -8,19 +8,7 @@ const ORDER_TYPE = {
 }
 
 const ORDER_STATUS = {
-    PAYMENT_PENDING: "payment_pending",
-    PROCESSING: "processing",
-    PARTIAL_SUCCESS: "partial_success",
-    COMPLETED: "completed",
-    FAILED: "failed"
-}
-
-const TRANSACTION_TYPE = {
-    BUY: "buy",
-    SELL: "sell"
-}
-
-const MF_PURCHASES_STATUS = {
+    UNDER_REVIEW: "under_review",
     PENDING: "pending",
     CONFIRMED: "confirmed",
     SUBMITTED: "submitted",
@@ -28,6 +16,11 @@ const MF_PURCHASES_STATUS = {
     FAILED: "failed",
     CANCELLED: "cancelled",
     REVERSED: "reversed"
+}
+
+const TRANSACTION_TYPE = {
+    BUY: "buy",
+    SELL: "sell"
 }
 
 const TRANSACTION_PLAN_STATUS = {
@@ -70,8 +63,9 @@ const PAYMENT_STATUS = {
     INITIATED: 'initiated',
     SUCCESS: 'success',
     FAILED: 'failed',
-    REFUNDED: 'refunded',
-    PROCESSING: 'processing'
+    PENDING: 'pending',
+    APPROVED: 'approved',
+    SUBMITTED: 'submitted'
 }
 
 const MANDATE_STATUS = {
@@ -86,4 +80,4 @@ const MANDATE_TYPE = {
     UPI: "UPI"
 }
 
-export { SIP, LUMPSUM, PREMADE, ORDER_TYPE, MF_PURCHASES_STATUS, TRANSACTION_PLAN_LABELS, TRANSACTION_PLAN_STATUS, ORDER_STATUS, TRANSACTION_TYPE, TRANSACTION_STATUS, PAYMENT_METHODS, PAYMENT_STATUS, MANDATE_STATUS, MANDATE_TYPE, MANDATE_MAX_LIMIT }
+export { SIP, LUMPSUM, PREMADE, ORDER_TYPE, TRANSACTION_PLAN_LABELS, TRANSACTION_PLAN_STATUS, ORDER_STATUS, TRANSACTION_TYPE, TRANSACTION_STATUS, PAYMENT_METHODS, PAYMENT_STATUS, MANDATE_STATUS, MANDATE_TYPE, MANDATE_MAX_LIMIT }

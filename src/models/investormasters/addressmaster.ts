@@ -50,7 +50,14 @@ export const getAllAddresses = async () => {
     return addresses;
 }
 
-export const getAddressById = async (id: string) => {
-    const address = await addressMasterModal.findOne({ _id: id }).lean();
+export const getAddressesByInvestorProfile = async (investorProfileId: string) => {
+    const IdObj = DB.getObjectId(investorProfileId);
+    const addresses = await addressMasterModal.find({ investorProfileId: IdObj }).lean();
+    return addresses;
+}
+
+export const getOneAddressByProfileId = async (investorProfileId: string) => {
+    const IdObj = DB.getObjectId(investorProfileId);
+    const address = await addressMasterModal.findOne({ investorProfileId: IdObj }).lean();
     return address;
 }

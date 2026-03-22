@@ -15,7 +15,9 @@ import passportHelper from "./utils/passport"
 import passport from "passport"
 import { InitializeServer, getClientIpFromRequest } from "./utils/util"
 import { InitializeWebhooks } from "./webhooks"
+import { InitializePostbacks } from "./postbacks"
 import fintechPrimitives from "./constants/fintech-primitives"
+import path from "path"
 
 const app = express()
 const PORT = process.env.PORT
@@ -30,6 +32,7 @@ let JWTpassportInstance = passportHelper.init(passport)
 
 app.set('trust proxy', true);
 
+app.use(express.static(path.join(__dirname, 'public')))
 app.use(cors({ credentials: true, origin: "*" }))
 app.use(morgan("short"))
 app.use(compression())
@@ -46,7 +49,7 @@ app.use((req, res, next) => {
 app.use(fintechPrimitives.API_BASE_URL, router.WITH_OUT_TOKEN())
 app.use(`${fintechPrimitives.API_BASE_URL}`, router.WITH_TOKEN(JWTpassportInstance));
 app.use(`${fintechPrimitives.WEBHOOKS_BASE_URL}`, InitializeWebhooks())
-
+app.use(`${fintechPrimitives.POST_BACK_BASE_URL}`, InitializePostbacks())
 app.use(GlobalErrorHandler)
 
 const server = http.createServer(app)

@@ -7,7 +7,7 @@ import { createOrder, updateOrderById } from "../models/transactionmasters/order
 import { createTransaction, updateTransactionById, getTransactionByOrderId } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
-import { ORDER_TYPE, ORDER_STATUS, MF_PURCHASES_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE } from "../enums/transaction";
+import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { removeFromHolding } from "../models/investormasters/holdingsmaster";
 import { AppError } from "../utils/error-handler";
@@ -33,7 +33,7 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
             investorId: investor._id,
             orderType: ORDER_TYPE.LUMPSUM,
             totalAmount: amount || 0,
-            status: ORDER_STATUS.PROCESSING,
+            status: ORDER_STATUS.SUBMITTED,
             items: [{ fundId: fund._id, amount: amount || 0, units: units || undefined }]
         };
 
@@ -73,8 +73,6 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
                 await updateTransactionById(String(newTx._id), { mfRedemptionReferenceId: externalRef, status: TRANSACTION_STATUS.PENDING });
             }
 
-            await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.PROCESSING });
-
             return res.status(HttpStatus.CREATED).send({ message: 'Redemption order created', orderId: newOrder._id, transactionId: newTx._id });
         } catch (err: any) {
             logger.error('Fintech Primitives MF redemption call failed', err.response?.data || err.message || err);
@@ -108,9 +106,9 @@ const CompleteRedemption = async (req: express.Request, res: express.Response, n
             await removeFromHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), 0);
 
             await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS });
-            const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.COMPLETED });
+            const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.SUCCESSFUL });
 
-            // await updateMFRedemption({ id: tx.mfRedemptionReferenceId, status: MF_PURCHASES_STATUS.CONFIRMED });
+            // await updateMFRedemption({ id: tx.mfRedemptionReferenceId, status: ORDER_STATUS.SUCCESSFUL });
         } catch (e: any) {
             logger.error('Error updating redemption transaction or holdings for tx', { txId: String(tx._id), error: e });
         }

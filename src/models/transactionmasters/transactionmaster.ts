@@ -13,10 +13,10 @@ const transactionSchema = new mongoose.Schema({
     fundId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, required: true },
     
     mfPurchaseReferenceId: { type: String },
+    mfPurchaseOldReferenceId: { type: Number },
+    
     mfRedemptionReferenceId: { type: String },
     mfPurchasePlanReferenceId: { type: String },
-
-    mfPurchaseOldReferenceId: { type: Number },
 
     // Financial Details
     transactionType: { type: String, enum: Object.values(TRANSACTION_TYPE) },
@@ -52,6 +52,10 @@ export const updateTransactionById = async (id: string, updateObj: Record<string
 export const getTransactionById = async (id: string) => {
   const idObj = DB.getObjectId(id);
   return await TransactionModel.findOne({ _id: idObj });
+}
+
+export const getTransactionByMfPurchaseReferenceId = async (refId: string) => {
+  return await TransactionModel.findOne({ mfPurchaseReferenceId: refId });
 }
 
 export const getTransactionsByInvestorId = async (id: string) => {

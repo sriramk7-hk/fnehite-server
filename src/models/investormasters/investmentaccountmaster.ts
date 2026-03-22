@@ -7,6 +7,12 @@ const InvestmentAccountMasterSchema = new mongoose.Schema({
   investaccountMasterId: { type: String, required: false, unique: true },
   investorProfileId: { type: mongoose.Schema.Types.ObjectId, required: true },
   holdingPattern: { type: String, required: false, default: INVESTOR_HOLDING_TYPE.SINGLE, enum: Object.values(INVESTOR_HOLDING_TYPE) },
+  folioDefaults: {
+    communicationAddress: { type: String, required: false },
+    communicationEmail: { type: String, required: false },
+    communicationPhone: { type: String, required: false },
+    payoutBankAccount: { type: String, required: false }
+  }
 }, { timestamps: true })
 
 const InvestmentAccountMaster = mongoose.model("investmentaccount", InvestmentAccountMasterSchema);
@@ -22,4 +28,9 @@ const getInvestmentAccountByInvestorProfile = async (investorProfileId: string) 
     return investmentAccounts;
 }
 
-export { createInvestmentAccountMaster, getInvestmentAccountByInvestorProfile }
+const updateInvestmentAccountMaster = async (id: string, updateObj: Record<string, any>) => {
+    let updated = await InvestmentAccountMaster.findOneAndUpdate({ _id: id }, { $set: updateObj }, { new: true });
+    return updated;
+}
+
+export { createInvestmentAccountMaster, getInvestmentAccountByInvestorProfile, updateInvestmentAccountMaster }

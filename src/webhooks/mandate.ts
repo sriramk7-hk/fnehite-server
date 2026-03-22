@@ -29,6 +29,7 @@ const handleMandateRejected = async (mandateId: string) => {
 
 export const HandleWebhookEventMandate = async (req: Request, res: Response, next: NextFunction) => {
     let { type, id, data, time } = req.body as any;
+
     if (!type || !id || !data) {
         next(new AppError("Invalid webhook payload", HttpStatus.BAD_REQUEST));
         return;

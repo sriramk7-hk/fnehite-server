@@ -4,10 +4,12 @@ dotenv.config({ quiet: true });
 
 const API_VERSION = "v1"
 const API = "api"
-const webhooks = "webhooks"
+const WEBHOOKS = "webhooks"
+const POST_BACK = "postback"
 
 const API_BASE_URL = `/${API}/${API_VERSION}`
-const WEBHOOKS_BASE_URL = `/${webhooks}/${API_VERSION}`
+const WEBHOOKS_BASE_URL = `/${WEBHOOKS}/${API_VERSION}`
+const POST_BACK_BASE_URL = `/${POST_BACK}/${API_VERSION}`
 const FINTECH_PRIMITIVES_TARGET = constants.DEVELOPMENT
 
 const SANDBOX_URL = "https://s.finprim.com"
@@ -17,12 +19,15 @@ const POA_SANDBOX_URL = "https://api.sandbox.cybrilla.com"
 const BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? SANDBOX_URL : PRODUCTION_URL
 const POA_BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? POA_SANDBOX_URL : ""
 
+const DOMAIN = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? "https://1eb3-49-206-98-124.ngrok-free.app" : ""
+
 const REDIS_CACHE_KEYS = {
 	TOKEN_OBJ_KEY: "fintech-primitives-third-party-token-obj",
 	POA_TOKEN_OBJ: "cybrilla-poa-fp-token-obj",
 	COUNTRIES: "countries-list",
 }
 
+const INDIA_ANSI_CODE = "IN"
 const FUND_BASKET = "Fund Basket"
 
 const ENDPOINT_VERSION = "v2"
@@ -64,8 +69,7 @@ const ENDPOINTS = {
 	UPDATE_DEMAT_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/demat_accounts/${id}`,
 
 	GET_MF_INVESTMENT_ACCOUNT_BY_ID: (mfInvestmentId: string) => `/${ENDPOINT_VERSION}/mf_investment_accounts${mfInvestmentId}`,
-	CREATE_MF_INVESTMENT_ACCOUNT: `/${ENDPOINT_VERSION}/mf_investment_accounts`,
-	UPDATE_MF_INVESTMENT_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/mf_investment_accounts/${id}`,
+	CREATE_PATCH_MF_INVESTMENT_ACCOUNT: `/${ENDPOINT_VERSION}/mf_investment_accounts`,
 
 	// Mandate API endpoints
 	CREATE_MANDATE: `/api/pg/mandates`,
@@ -76,6 +80,7 @@ const ENDPOINTS = {
 
 	// Webhooks endpoints
 	CREATE_NOTIFICATION_WEBHOOK: `/${ENDPOINT_VERSION}/notification_webhooks`,
+	UPDATE_NOTIFICATION_WEBHOOK: (id: string) => `/${ENDPOINT_VERSION}/notification_webhooks/${id}`,
 
 }
 
@@ -84,15 +89,16 @@ const POA_ENDPOINTS = {
 }
 
 const POST_BACK_URLS = {
-	MANDATE_SUCCESS: "https://sriramk7-hk.github.io/finhite-mandate-success/"
+	MANDATE_SUCCESS: `${DOMAIN}${POST_BACK_BASE_URL}/mandate/success`
 }
 
 const WEBHOOKS_URLS = {
-	MANDATE: `https://5d09-183-82-178-91.ngrok-free.app${WEBHOOKS_BASE_URL}/mandate`
+	MANDATE: `${DOMAIN}${WEBHOOKS_BASE_URL}/mandate`,
+	PURCHASE: `${DOMAIN}${WEBHOOKS_BASE_URL}/purchase`
 }
 
 const MANDATE_THIRD_PARTY_PROVIDER = "CYBRILLAPOA"
 const ENABLED = "enabled"
 const DISABLED = "disabled"
 
-export default { BASE_URL, ENABLED, DISABLED, REDIS_CACHE_KEYS, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET, MANDATE_THIRD_PARTY_PROVIDER, POST_BACK_URLS, WEBHOOKS_URLS, API_BASE_URL, WEBHOOKS_BASE_URL,  }
+export default { BASE_URL, ENABLED, DISABLED, REDIS_CACHE_KEYS, INDIA_ANSI_CODE, POST_BACK_BASE_URL, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET, MANDATE_THIRD_PARTY_PROVIDER, POST_BACK_URLS, WEBHOOKS_URLS, API_BASE_URL, WEBHOOKS_BASE_URL,  }

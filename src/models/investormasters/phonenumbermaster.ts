@@ -25,7 +25,14 @@ export const getPhoneNumberMasterByPhoneNumber = async (phoneNumber: string) => 
     return phoneNumberMaster
 }
 
+export const getOnePhoneNumberMasterByInvestorProfileId = async (investorProfileId: string) => {
+    let IdObj = DB.getObjectId(investorProfileId);
+    let phoneNumberMaster = await phoneNumberMasterModal.findOne({ investorProfileId: IdObj })
+    return phoneNumberMaster
+}
+
 export const getPhoneNumberMasterByInvestorProfileId = async (investorProfileId: string) => {
-    let phoneNumberMasters = await phoneNumberMasterModal.find({ investorProfileId })
+    let IdObj = DB.getObjectId(investorProfileId);
+    let phoneNumberMasters = await phoneNumberMasterModal.find({ investorProfileId: IdObj })
     return phoneNumberMasters
 }

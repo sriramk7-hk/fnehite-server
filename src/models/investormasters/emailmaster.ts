@@ -24,7 +24,14 @@ export const getEmailMasterByEmail = async (email: string) => {
     return emailMaster
 }
 
+export const getOneEmailMasterByInvestorId = async (id: string) => {
+    let IdObj = DB.getObjectId(id);
+    let emailMaster = await emailMasterModal.findOne({ investorProfileId: IdObj })
+    return emailMaster
+}
+
 export const getEmailMasterByInvestorProfileId = async (investorProfileId: string) => {
-    let emailMasters = await emailMasterModal.find({ investorProfileId })
+    let IdObj = DB.getObjectId(investorProfileId);
+    let emailMasters = await emailMasterModal.find({ investorProfileId: IdObj })
     return emailMasters
 }

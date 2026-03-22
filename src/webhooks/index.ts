@@ -1,8 +1,11 @@
 import express from "express";
 import { HandleWebhookEventMandate } from "./mandate";
+import { HandleWebhookEventPurchases } from "./purchases";
+import { VerifyFPSignatureWebhook } from "../middleware/verify-webhook";
 
 export const InitializeWebhooks = (): express.Router => {
     const router = express.Router()
-    router.post("/mandate", HandleWebhookEventMandate)
+    router.post("/mandate", VerifyFPSignatureWebhook, HandleWebhookEventMandate)
+    router.post("/purchase", VerifyFPSignatureWebhook, HandleWebhookEventPurchases)
     return router;
 }
