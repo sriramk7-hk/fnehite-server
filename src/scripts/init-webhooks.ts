@@ -2,9 +2,10 @@ import { createWebhook, syncNotificationsFromThirdParty } from "../utils/events/
 import { MANDE_EVENTS_URL } from "../webhooks/mandate";
 import { PURCHASE_EVENTS_URL } from "../webhooks/purchases";
 import { PAYMENT_EVENTS_URL } from "../webhooks/payment";
+import { REDEMPTION_EVENTS_URL } from "../webhooks/redemptions";
 
 const ALL_EVENTS_WITH_URLS = [
-    ...MANDE_EVENTS_URL, ...PURCHASE_EVENTS_URL, ...PAYMENT_EVENTS_URL
+    ...MANDE_EVENTS_URL, ...PURCHASE_EVENTS_URL, ...PAYMENT_EVENTS_URL, ...REDEMPTION_EVENTS_URL
 ]
 
 export async function RegisterWebhooks() {

@@ -6,6 +6,8 @@ import { updateOrderById } from "../models/transactionmasters/ordermaster";
 import { getTransactionByMfPurchaseReferenceId, updateTransactionById } from "../models/transactionmasters/transactionmaster";
 import fintechPrimitives from "../constants/fintech-primitives";
 import { ORDER_STATUS, TRANSACTION_STATUS } from "../enums/transaction";
+import { getFundByISIN } from "../models/mutualfundsmaster";
+import { updateHoldingsFolio } from "../models/investormasters/holdingsmaster";
 
 export const PURCHASE_EVENTS = {
     MF_PURCHASE_CREATED: "mf_purchase.created",
@@ -20,6 +22,7 @@ export const PURCHASE_EVENTS = {
 
 export const PURCHASE_EVENTS_URL = [
     { event: PURCHASE_EVENTS.MF_PURCHASE_SUBMITTED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
+    { event: PURCHASE_EVENTS.MF_PURCHASE_SUCCESSFUL, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
     { event: PURCHASE_EVENTS.MF_PURCHASE_CONFIRMED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
     { event: PURCHASE_EVENTS.MF_PURCHASE_REVIEW_COMPLETED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
     { event: PURCHASE_EVENTS.MF_PURCHASE_CANCELLED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
@@ -31,12 +34,17 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
     let status = purchaseObj?.state || "";
     let updateObj: Record<string, any> = { status };
     let transaction = await getTransactionByMfPurchaseReferenceId(purchaseId);
+    let folioNumber = purchaseObj?.folio_number
+    let isin = purchaseObj?.scheme
+    let amount = purchaseObj?.amount
     if (transaction) {
         if (status === ORDER_STATUS.FAILED) {
             updateObj.errorCode = purchaseObj?.failure_code || "Unknown error";
-            await updateTransactionById(String(transaction._id), { status: TRANSACTION_STATUS.FAILED });
+            await updateTransactionById(String(transaction?._id), { status: TRANSACTION_STATUS.FAILED });
         } else if (status === ORDER_STATUS.SUCCESSFUL) {
-            await updateTransactionById(String(transaction._id), { folioNumber: purchaseObj?.folio_number });
+            let fund = await getFundByISIN(isin)
+            await updateHoldingsFolio(String(fund?._id), String(transaction?.investorId), folioNumber, amount)
+            await updateTransactionById(String(transaction?._id), { folioNumber });
         }
         await updateOrderById(String(transaction.orderId), updateObj);
     }

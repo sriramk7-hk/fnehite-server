@@ -32,7 +32,7 @@ async function InitializeServer() {
 		// 	"payment_postback_url": "https://example.com/"
 		// })
 
-		// mfp_1e9c83f21389467c9714f30a77274a67
+		// mfp_f69e042267144236aa19b2bc929276fe
 		// let res = await FintechPrimitivesServiceClient.post('/v2/mf_purchases/mfp_1e9c83f21389467c9714f30a77274a67/retry')
 		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchases')
 
@@ -79,16 +79,18 @@ async function InitializeServer() {
 		// 	token_url: 'https://finhite.s.finprim.com/api/pg/payments/netbanking/ondc?txnId=84ce7595-e43b-4968-92c3-a17c933ddc41'
 		// }
 		 
-		// let res = await FintechPrimitivesServiceClient.post('/v2/mf_redemptions', {
-		// 	"mf_investment_account": "mfia_536705f3ab5b421f97b1f76e7182c952",
-		// 	"amount": 1000,
-		// 	"scheme": "INF109K01399",
-		// 	"units": null,
-		// 	"user_ip": "1.1.1.1",
+		// let res = await FintechPrimitivesServiceClient.patch('/v2/mf_redemptions', {
+		// 	"id": "mfr_7db6e3f861d1424bacd3fac2c2eb1b3d",
+		// 	"state": "confirmed",
+		// 	"consent": {
+		// 		email: "mp@gh.com",
+		// 		isd_code: "91",
+		// 		mobile: "9042046701"
+		// 	}
 		// })
 
 
-		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_folios')
+		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_redemptions')
 		// console.log("Response Data", res.data)
 
 	} catch (error: any) {

@@ -9,7 +9,6 @@ const FP_HMAC_KEY = process.env.FP_HMAC_KEY || '';
 export const VerifyFPSignatureWebhook = (req: Request, res: Response, next: NextFunction) => {
 	try {
 
-        console.log(req.body, req.headers, req.header, req.headers['fp-signature'], "WEBHOOK SIGNATURE DETAILS")
         res.status(HttpStatus.OK).json({ message: "Webhook received" });
         
 		// const signatureHeader = req.header('FP-Signature');

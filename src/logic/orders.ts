@@ -218,23 +218,29 @@ export const GenerateSIPInstallment = async (order: any) => {
 }
 
 export const TransformPendingOrders = (orders: any, transactions: any) => {
-    return orders.map((order: any) => {
 
+    let processedOrders: any = []
+    orders.map((order: any) => {
 
         let item = order?.items?.[0] || {}
         let transactionForOrder = transactions.find((tx: any) => String(tx.orderId) === String(order._id))
-        return {
-            orderId: order?._id,
-            transactionId: transactionForOrder?._id || "",
-            fundName: item?.fundId?.fundName,
-            fundId: item?.fundId?._id,
-            amount: parseFloat(item?.amount),
-            statusText: ORDER_STATUS_TEXT[order.status] || order.status,
-            isPending: order.status === ORDER_STATUS.PENDING,
-            isFailed: order.status === ORDER_STATUS.FAILED,
-            isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,
-            investmentType: order.orderType,
-            date: order?.placedAt
+
+        if (transactionForOrder.transactionType === TRANSACTION_TYPE.BUY) {
+            processedOrders.push({
+                orderId: order?._id,
+                transactionId: transactionForOrder?._id || "",
+                fundName: item?.fundId?.fundName,
+                fundId: item?.fundId?._id,
+                amount: parseFloat(item?.amount),
+                statusText: ORDER_STATUS_TEXT[order.status] || order.status,
+                isPending: order.status === ORDER_STATUS.PENDING,
+                isFailed: order.status === ORDER_STATUS.FAILED,
+                isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,
+                investmentType: order.orderType,
+                date: order?.placedAt
+            })
         }
     })
+
+    return processedOrders;
 }

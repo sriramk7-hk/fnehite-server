@@ -15,6 +15,8 @@ async function createMFOrder(payload: any) {
 }
 
 async function getMFOrder(orderId: any) {
+	logger.info('Fintech Primitives MF get PARAMS', orderId);
+	
 	try {
 		const resp = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_MF_ORDER(orderId) as string);
 		logger.info('Fintech Primitives MF get response', resp.data);

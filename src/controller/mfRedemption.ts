@@ -2,7 +2,7 @@ import express from "express";
 import HttpStatus from "http-status";
 import constantsFP from "../constants/fintech-primitives";
 import { logger } from "../utils/logger";
-import { createMFRedemption, updateMFRedemption } from "../utils/purchases/mfpurchases";
+import { createMFRedemption, updateMFRedemption, getMFOrder } from "../utils/purchases/mfpurchases";
 import { createOrder, getOrderById, updateOrderById } from "../models/transactionmasters/ordermaster";
 import { createTransaction, updateTransactionById, getTransactionByOrderId } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN } from "../models/mutualfundsmaster";
@@ -11,14 +11,17 @@ import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE } from "
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { removeFromHolding } from "../models/investormasters/holdingsmaster";
 import { AppError } from "../utils/error-handler";
+import { getOnePhoneNumberMasterByInvestorProfileId } from "../models/investormasters/phonenumbermaster";
+import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailmaster";
+import fintechPrimitives from "../constants/fintech-primitives";
+import { allocateRedemptionAcrossFolios } from "../models/investormasters/holdingsmaster";
 
 const CreateRedemption = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { investorId, isin, amount, units, purchaseOrderId } = req.body;
+        const { investorId, isin, amount, units } = req.body;
 
-        let puchaseOrder = await getTransactionByOrderId(purchaseOrderId)
 
-        const ip_address = ""
+        const ip_address = req.headers.client_ip
 
         if (!investorId || !isin || (!amount)) {
             next(new AppError('Missing required fields: investorId, isin, amount', HttpStatus.BAD_REQUEST));
@@ -35,8 +38,12 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
             investorId: investor._id,
             orderType: ORDER_TYPE.LUMPSUM,
             totalAmount: amount || 0,
-            status: ORDER_STATUS.UNDER_REVIEW,
-            items: [{ fundId: fund._id, amount: amount || 0, units: units || undefined }]
+            status: ORDER_STATUS.UNDER_REVIEW, 
+            redemptionDetails: {
+                requestedUnits: units,
+                requestedAmount: amount
+            },
+            items: [{ fundId: fund._id, amountToRedeem: amount || 0, unitsToRedeem: units || undefined }]
         };
 
         const newOrder = await createOrder(orderObj);
@@ -56,12 +63,15 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
         logger.info('Created local redemption transaction', { transactionId: String(newTx._id), orderId: String(newOrder._id) });
 
         let investmentAccount = await getInvestmentAccountByInvestorProfile(String(investor?._id || ''));
+
+
+        let folios = await allocateRedemptionAcrossFolios(String(investor._id), String(fund._id), amount)
         const payload: any = {
             mf_investment_account: investmentAccount?.investaccountMasterId || "",
             scheme: fund.isin,
             amount: amount,
             units: units,
-            folio_number: puchaseOrder?.folioNumber,
+            folio_number: folios?.[0]?.folioNumber,
             user_ip: ip_address,
         };
 
@@ -110,12 +120,24 @@ const CompleteRedemption = async (req: express.Request, res: express.Response, n
         
         try {
 
+            let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(String(tx?.investorId));
+            let emailMaster = await getOneEmailMasterByInvestorId(String(tx?.investorId));
+
+            await updateMFRedemption({ 
+                id: tx.mfRedemptionReferenceId, 
+                state: ORDER_STATUS.CONFIRMED,
+                consent: {
+                    email: emailMaster?.email,
+                    isd_code: fintechPrimitives.INDIAN_ISD_CODE,
+                    mobile: phoneNumberMaster?.phoneNumber
+                }
+            });
+
             await removeFromHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), 0);
 
             await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS });
-            const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.SUCCESSFUL });
+            const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.SUCCESSFUL, isConsentUpdated: true });
 
-            // await updateMFRedemption({ id: tx.mfRedemptionReferenceId, status: ORDER_STATUS.SUCCESSFUL });
         } catch (e: any) {
             logger.error('Error updating redemption transaction or holdings for tx', { txId: String(tx._id), error: e });
         }
