@@ -7,15 +7,18 @@ const mongoose = DB.getInstance();
 const ObjectId = mongoose.Types.ObjectId;
 
 const paymentSchema = new mongoose.Schema({
+    paymentMasterId: { type: Number, required: false, unique: true },
     orderId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.ORDERS, required: true },
     investorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE },
     bankAccountId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.BANK_ACCOUNTS },
     gatewayTransactionId: { type: String }, // ID from Stripe/Razorpay/etc.
     paymentMethod: { type: String, enum: Object.values(PAYMENT_METHODS) },
     mandateId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.MANDATES },
+    tokenUrl: { type: String }, // URL for completing payment (if applicable)
     amount: { type: mongoose.Schema.Types.Decimal128 },
     status: { type: String, enum: Object.values(PAYMENT_STATUS) },
     errorCode: { type: String },
+    errorReason: { type: String },
     paidAt: { type: Date }
 }, { timestamps: true })
 
@@ -26,4 +29,23 @@ export default PaymentModel
 
 export const createPayment = async (txObj: Record<string, any>) => {
   return await PaymentModel.create(txObj);
+}
+
+export const updatePayment = async (paymentId: string, updateObj: Record<string, any>) => {
+    let IdObj = DB.getObjectId(paymentId);
+    return await PaymentModel.findOneAndUpdate({ _id: IdObj }, updateObj, { new: true });
+}
+
+export const getPaymentById = async (paymentId: string) => {
+    let IdObj = DB.getObjectId(paymentId);
+    return await PaymentModel.findOne({ _id: IdObj });
+}
+
+export const getPaymentByMasterId = async (paymentMasterId: number) => {
+    return await PaymentModel.findOne({ paymentMasterId });
+}
+
+export const getLastestPaymentByOrderId = async (orderId: string) => {
+    let IdObj = DB.getObjectId(orderId);
+    return await PaymentModel.findOne({ orderId: IdObj }).sort({ createdAt: -1 });
 }

@@ -14,6 +14,17 @@ async function createMFOrder(payload: any) {
 	}
 }
 
+async function getMFOrder(orderId: any) {
+	try {
+		const resp = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_MF_ORDER(orderId) as string);
+		logger.info('Fintech Primitives MF get response', resp.data);
+		return resp.data;
+	} catch (error: any) {
+		logger.error("Error fetching MF Order:", error.response?.data || error.message || error);
+        throw new Error("Failed to MF Order");
+	}
+}
+
 async function updateMFOrder(payload: any) {
 	try {
 		logger.info('Calling Fintech Primitives update MF order', { endpoint: fintechPrimitives.ENDPOINTS.CREATE_PATCH_MF_ORDER, payload });
@@ -62,4 +73,4 @@ async function createPurchasePlanSIP(payload: any) {
 	}
 }
 
-export { createMFOrder, updateMFOrder, createMFRedemption, updateMFRedemption, createPurchasePlanSIP }
+export { createMFOrder, getMFOrder, updateMFOrder, createMFRedemption, updateMFRedemption, createPurchasePlanSIP }

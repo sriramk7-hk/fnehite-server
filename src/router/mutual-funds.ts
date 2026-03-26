@@ -1,16 +1,24 @@
 import express from "express"
 import { CatchAsync } from "../utils/error-handler"
 import { GetIndividualMutualFunds, GetBundleMutualFunds } from "../controller/mutualfunds"
-import { CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, CreateSIP, GetSIPForInvestors } from "../controller/mfPurchase"
+import { 
+    CreatePayment, GetOrderReviewStatus, OrderConsentUpdation, 
+    CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, 
+    CreateSIP, GetSIPForInvestors , GetOrderStatus
+} from "../controller/mfPurchase"
 import { CreateRedemption, CompleteRedemption } from "../controller/mfRedemption"
 import { cacheMiddleware } from "../middleware/redis"
 import constants from "../constants"
 import { CheckInvestorReadiness } from "../middleware/folio-defaults"
+import { GetPendingOrdersInvestor } from "../controller/ordermaster"
 
 const WITH_TOKEN = (router: express.Router) => {
     router.get("/fetch/individual/funds", CatchAsync(GetIndividualMutualFunds))
     router.get("/fetch/bundled/funds", CatchAsync(GetBundleMutualFunds))
     router.get("/fetch/sips/:investorId", CatchAsync(GetSIPForInvestors))
+    router.get("/fetch/pending/orders/:investorId", CatchAsync(GetPendingOrdersInvestor))
+    router.get("/purchase/review/:orderId", CatchAsync(GetOrderReviewStatus))
+    router.get("/fetch/order/status/:orderId", CatchAsync(GetOrderStatus))
 
     router.post("/purchase/lumpsum", CheckInvestorReadiness, CatchAsync(CreateLumpsumPurchase))
     router.post("/purchase/complete", CatchAsync(CompleteLumpsumOrder))
@@ -18,6 +26,9 @@ const WITH_TOKEN = (router: express.Router) => {
     router.post("/purchase/sip", CheckInvestorReadiness, CatchAsync(CreateSIP))
     router.post("/redemption/create", CheckInvestorReadiness, CatchAsync(CreateRedemption))
     router.post("/redemption/complete", CatchAsync(CompleteRedemption))
+    router.post("/purchase/payment", CatchAsync(CreatePayment))
+
+    router.patch("/purchase/consent", CatchAsync(OrderConsentUpdation))
 }
 
 export default { WITH_TOKEN }

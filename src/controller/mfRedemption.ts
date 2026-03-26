@@ -3,7 +3,7 @@ import HttpStatus from "http-status";
 import constantsFP from "../constants/fintech-primitives";
 import { logger } from "../utils/logger";
 import { createMFRedemption, updateMFRedemption } from "../utils/purchases/mfpurchases";
-import { createOrder, updateOrderById } from "../models/transactionmasters/ordermaster";
+import { createOrder, getOrderById, updateOrderById } from "../models/transactionmasters/ordermaster";
 import { createTransaction, updateTransactionById, getTransactionByOrderId } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
@@ -14,7 +14,9 @@ import { AppError } from "../utils/error-handler";
 
 const CreateRedemption = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { investorId, isin, amount, units } = req.body;
+        const { investorId, isin, amount, units, purchaseOrderId } = req.body;
+
+        let puchaseOrder = await getTransactionByOrderId(purchaseOrderId)
 
         const ip_address = ""
 
@@ -33,7 +35,7 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
             investorId: investor._id,
             orderType: ORDER_TYPE.LUMPSUM,
             totalAmount: amount || 0,
-            status: ORDER_STATUS.SUBMITTED,
+            status: ORDER_STATUS.UNDER_REVIEW,
             items: [{ fundId: fund._id, amount: amount || 0, units: units || undefined }]
         };
 
@@ -59,18 +61,23 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
             scheme: fund.isin,
             amount: amount,
             units: units,
+            folio_number: puchaseOrder?.folioNumber,
             user_ip: ip_address,
         };
 
         logger.info('Calling Fintech Primitives create MF redemption', { endpoint: constantsFP.ENDPOINTS.CREATE_PATCH_MF_ORDER, payload });
 
         try {
-            const respData = { id: "sample124" } // await createMFRedemption(payload);
+            const respData = await createMFRedemption(payload);
             logger.info('Fintech Primitives MF redemption response', respData);
 
             const externalRef = respData?.id || "";
+            const oldExternalRedId = respData?.old_id
             if (externalRef) {
-                await updateTransactionById(String(newTx._id), { mfRedemptionReferenceId: externalRef, status: TRANSACTION_STATUS.PENDING });
+                await updateTransactionById(String(newTx._id), { 
+                    mfRedemptionReferenceId: externalRef, status: TRANSACTION_STATUS.PENDING,
+                    mfRedemptionOldReferenceId: oldExternalRedId
+                });
             }
 
             return res.status(HttpStatus.CREATED).send({ message: 'Redemption order created', orderId: newOrder._id, transactionId: newTx._id });

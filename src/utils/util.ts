@@ -11,9 +11,11 @@ import { RegisterWebhooks } from "../scripts/init-webhooks"
 async function InitializeServer() {
 	try {
 		
-		await AddPreloadedAMCs()
-		await AddPreloadedIndividualMutualFunds()
-		await AddPreloadedBundleMutualFunds()
+		// await AddPreloadedAMCs()
+		// await AddPreloadedIndividualMutualFunds()
+		// await AddPreloadedBundleMutualFunds()
+
+
 		// await RegisterWebhooks();
 
 		// StartWorker();
@@ -30,35 +32,74 @@ async function InitializeServer() {
 		// 	"payment_postback_url": "https://example.com/"
 		// })
 
+		// mfp_1e9c83f21389467c9714f30a77274a67
+		// let res = await FintechPrimitivesServiceClient.post('/v2/mf_purchases/mfp_1e9c83f21389467c9714f30a77274a67/retry')
 		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchases')
 
-		let res = await FintechPrimitivesServiceClient.patch('/v2/mf_purchases', {
-			id: "mfp_49daa192c3874513864e1792fbc44a99",
-		})
-
-		// let res = await FintechPrimitivesServiceClient.patch('/v2/investor_profiles', {
-		// 	"id": "invp_e4ed0a3d5deb4cada12a667c825c381c",
-  		// 	"pan": "LLJPK3751M",
-		// 	"first_tax_residency": {
-		// 		"country": "IN",
-		// 		"taxid_type": "pan",
-		// 		"taxid_number": "LLJPK3751M"
-		// 	},
+		// let res = await FintechPrimitivesServiceClient.patch('/v2/mf_purchases', {
+		// 	id: "mfp_f69e042267144236aa19b2bc929276fe",
+		// 	state: "confirmed"
+		// 	// "consent": {
+		// 	// 	"email": "mfp@cybrilla.com",
+		// 	// 	"isd_code": "91",
+		// 	// 	"mobile": "9008580644"
+		// 	// }
 		// })
 
-		console.log("Create Mandate:", res.data);
+		// let res = await FintechPrimitivesServiceClient.post('/v2/related_parties', {
+		// 	"profile": "invp_7e377f908c814e1d8ffea4b37bc9f36c",
+		// 	"name": "Adhin",
+		// 	"date_of_birth": "2004-10-03",
+		// 	"relationship": "brother"
+		// })
+
+		// let res = await FintechPrimitivesServiceClient.get('/v2/related_parties/relp_eb2da4019f5245e695b07b2c0308545')
+
+		// let res = await FintechPrimitivesServiceClient.post('/api/kyc/check', {
+		// "pan": "LLJPK3751M"
+		// })
+
+		// let res = await FintechPrimitivesServiceClient.patch('/v2/mf_investment_accounts/', {
+		// 	"id": "mfia_536705f3ab5b421f97b1f76e7182c952",
+		// 	folio_defaults: {
+		// 		"nominee1": "relp_eb2da4019f5245e695b07b2c0308545",
+		// 		"nominee1_allocation_percentage": 100,
+		// 	}
+		// })
+
+		// let res = await FintechPrimitivesServiceClient.post('/api/pg/payments/netbanking', {
+		// 	"amc_order_ids": [12],
+		// 	"bank_account_id": 17,
+		// 	"payment_postback_url": "https://example.com/",
+		// 	method: "UPI"
+		// })
+
+		// {
+		// 	id: 27,
+		// 	token_url: 'https://finhite.s.finprim.com/api/pg/payments/netbanking/ondc?txnId=84ce7595-e43b-4968-92c3-a17c933ddc41'
+		// }
+		 
+		// let res = await FintechPrimitivesServiceClient.post('/v2/mf_redemptions', {
+		// 	"mf_investment_account": "mfia_536705f3ab5b421f97b1f76e7182c952",
+		// 	"amount": 1000,
+		// 	"scheme": "INF109K01399",
+		// 	"units": null,
+		// 	"user_ip": "1.1.1.1",
+		// })
 
 
+		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_folios')
+		// console.log("Response Data", res.data)
 
 	} catch (error: any) {
 		if (error.response) {
-		    logger.error(error.response.data && error.response.data.error ? error.response.data.error : "");    // This is your specific server error body
-		    logger.error(error.response.status);  // e.g., 404, 500
-		  } else if (error.request) {
-		    logger.error("No response received from server");
-		  } else {
-		    logger.error("Error details:", error.message);
-		  }
+			logger.error(error.response.data && error.response.data.error ? error.response.data.error : "");    // This is your specific server error body
+			logger.error(error.response.status);  // e.g., 404, 500
+		} else if (error.request) {
+			logger.error("No response received from server");
+		} else {
+			logger.error("Error details:", error.message);
+		}
 	}
 }
 

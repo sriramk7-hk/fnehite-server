@@ -1,29 +1,20 @@
-import { createWebhook } from "../utils/events/webooks";
-import { MANDATE_EVENTS } from "../webhooks/mandate";
-import { PURCHASE_EVENTS } from "../webhooks/purchases";
-import fintechPrimitives from "../constants/fintech-primitives";
+import { createWebhook, syncNotificationsFromThirdParty } from "../utils/events/webooks";
+import { MANDE_EVENTS_URL } from "../webhooks/mandate";
+import { PURCHASE_EVENTS_URL } from "../webhooks/purchases";
+import { PAYMENT_EVENTS_URL } from "../webhooks/payment";
 
 const ALL_EVENTS_WITH_URLS = [
-    { event: MANDATE_EVENTS.MANDATE_APPROVED, url: fintechPrimitives.WEBHOOKS_URLS.MANDATE },
-    { event: MANDATE_EVENTS.MANDATE_REJECTED, url: fintechPrimitives.WEBHOOKS_URLS.MANDATE },
-    { event: MANDATE_EVENTS.MANDATE_CANCELLED, url: fintechPrimitives.WEBHOOKS_URLS.MANDATE },
-    { event: PURCHASE_EVENTS.MF_PURCHASE_SUBMITTED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
-    { event: PURCHASE_EVENTS.MF_PURCHASE_CONFIRMED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
-    { event: PURCHASE_EVENTS.MF_PURCHASE_REVIEW_COMPLETED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
-    { event: PURCHASE_EVENTS.MF_PURCHASE_CANCELLED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
-    { event: PURCHASE_EVENTS.MF_PURCHASE_REVERSED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
-    { event: PURCHASE_EVENTS.MF_PURCHASE_FAILED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE }
+    ...MANDE_EVENTS_URL, ...PURCHASE_EVENTS_URL, ...PAYMENT_EVENTS_URL
 ]
 
 export async function RegisterWebhooks() {
+    // await syncNotificationsFromThirdParty();
+
     for (const { event, url } of ALL_EVENTS_WITH_URLS) {
         try {
-            setTimeout(async () => {
-                console.log(`Webhook for event ${event} initialized successfully.`);
-                await createWebhook(url, event);
-            }, 2000);
+            console.log(`Webhook for event ${event} initialized successfully.`);
+            await createWebhook(url, event);
 
-            
         } catch (err) {
             // console.error(`Error initializing webhook for event ${event}:`, err);
         }

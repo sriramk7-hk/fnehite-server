@@ -3,6 +3,7 @@ import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
 import { createWebhooksEvent, getEventByMasterId } from "../models/webhooksevent";
 import { getMandateByReferenceId, updateMandateActive } from "../models/transactionmasters/mandatemaster";
+import fintechPrimitives from "../constants/fintech-primitives";
 
 export const MANDATE_EVENTS = {
     MANDATE_CREATED: "mandate.created",
@@ -12,6 +13,12 @@ export const MANDATE_EVENTS = {
     MANDATE_REJECTED: "mandate.rejected",
     MANDATE_CANCELLED: "mandate.cancelled"
 }
+
+export const MANDE_EVENTS_URL = [
+    { event: MANDATE_EVENTS.MANDATE_APPROVED, url: fintechPrimitives.WEBHOOKS_URLS.MANDATE },
+    { event: MANDATE_EVENTS.MANDATE_REJECTED, url: fintechPrimitives.WEBHOOKS_URLS.MANDATE },
+    { event: MANDATE_EVENTS.MANDATE_CANCELLED, url: fintechPrimitives.WEBHOOKS_URLS.MANDATE },
+]
 
 const handleMandateApproved = async (mandateId: string) => {
     // Implement logic to update mandate status in your database, notify user, etc.

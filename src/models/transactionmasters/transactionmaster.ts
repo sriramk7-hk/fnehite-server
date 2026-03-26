@@ -16,6 +16,7 @@ const transactionSchema = new mongoose.Schema({
     mfPurchaseOldReferenceId: { type: Number },
     
     mfRedemptionReferenceId: { type: String },
+    mfRedemptionOldReferenceId: { type: Number },
     mfPurchasePlanReferenceId: { type: String },
 
     // Financial Details
@@ -77,10 +78,10 @@ export const getTransactionsByOrderId = async (orderId: string) => {
 
 export const getTransactionsByOrderIds = async (orderIds: string[]) => {
   const idObjs = orderIds.map(id => DB.getObjectId(id));
-  return await TransactionModel.find({ orderId: { $in: idObjs } });
+  return await TransactionModel.find({ orderId: { $in: idObjs } }).populate("paymentId");
 }
 
 export const getTransactionByOrderId = async (orderId: string) => {
   const idObj = DB.getObjectId(orderId);
-  return await TransactionModel.findOne({ orderId: idObj });
+  return await TransactionModel.findOne({ orderId: idObj }).populate("paymentId");
 }

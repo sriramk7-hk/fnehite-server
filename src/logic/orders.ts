@@ -1,6 +1,6 @@
 import { formatISODate } from "../utils/util"
 import { updateOrderById } from "../models/transactionmasters/ordermaster"
-import { TRANSACTION_PLAN_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, TRANSACTION_PLAN_LABELS } from "../enums/transaction";
+import { TRANSACTION_PLAN_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, ORDER_STATUS_TEXT, TRANSACTION_PLAN_LABELS, ORDER_STATUS, PAYMENT_STATUS } from "../enums/transaction";
 import { createTransaction } from "../models/transactionmasters/transactionmaster";
 import { addDays, getDay, getMonth, getYear, isAfter, format, isEqual } from 'date-fns';
 import { SIP_FREQUENCY } from "../enums/funds";
@@ -215,4 +215,26 @@ export const GenerateSIPInstallment = async (order: any) => {
         logger.warn(`Calculated next installment date ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')} does not match today's date for order ID: ${order._id}. Skipping installment generation.`);
         return;
     }
+}
+
+export const TransformPendingOrders = (orders: any, transactions: any) => {
+    return orders.map((order: any) => {
+
+
+        let item = order?.items?.[0] || {}
+        let transactionForOrder = transactions.find((tx: any) => String(tx.orderId) === String(order._id))
+        return {
+            orderId: order?._id,
+            transactionId: transactionForOrder?._id || "",
+            fundName: item?.fundId?.fundName,
+            fundId: item?.fundId?._id,
+            amount: parseFloat(item?.amount),
+            statusText: ORDER_STATUS_TEXT[order.status] || order.status,
+            isPending: order.status === ORDER_STATUS.PENDING,
+            isFailed: order.status === ORDER_STATUS.FAILED,
+            isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,
+            investmentType: order.orderType,
+            date: order?.placedAt
+        }
+    })
 }

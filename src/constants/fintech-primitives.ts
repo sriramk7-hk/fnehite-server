@@ -19,7 +19,7 @@ const POA_SANDBOX_URL = "https://api.sandbox.cybrilla.com"
 const BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? SANDBOX_URL : PRODUCTION_URL
 const POA_BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? POA_SANDBOX_URL : ""
 
-const DOMAIN = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? "https://1eb3-49-206-98-124.ngrok-free.app" : ""
+const DOMAIN = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? "https://9a16-183-82-204-32.ngrok-free.app" : ""
 
 const REDIS_CACHE_KEYS = {
 	TOKEN_OBJ_KEY: "fintech-primitives-third-party-token-obj",
@@ -28,6 +28,7 @@ const REDIS_CACHE_KEYS = {
 }
 
 const INDIA_ANSI_CODE = "IN"
+const INDIAN_ISD_CODE = "91"
 const FUND_BASKET = "Fund Basket"
 
 const ENDPOINT_VERSION = "v2"
@@ -44,6 +45,7 @@ const ENDPOINTS = {
 	GET_FUND_INFORMATION: (isin: string) => `/${ENDPOINT_VERSION}/mf_scheme_plans/cybrillapoa/${isin}?expand=mf_scheme,mf_fund`,
 	GET_FUND_INFORMATION_V1: (isin: string) => `/api/oms/fund_schemes/${isin}`,
 	CREATE_PATCH_MF_ORDER: `/${ENDPOINT_VERSION}/mf_purchases`,
+	GET_MF_ORDER: (id: string) => `/${ENDPOINT_VERSION}/mf_purchases/${id}`,
 
 	CREATE_PATCH_REDEMPTION_ORDER: `/${ENDPOINT_VERSION}/mf_redemptions`,
 
@@ -79,8 +81,12 @@ const ENDPOINTS = {
 	CANCEL_MANDATE: (id: string) => `/api/pg/mandates/${id}/cancel`,
 
 	// Webhooks endpoints
+	GET_ALL_NOTIFICATION_WEBHOOKS: `/${ENDPOINT_VERSION}/notification_webhooks`,
 	CREATE_NOTIFICATION_WEBHOOK: `/${ENDPOINT_VERSION}/notification_webhooks`,
 	UPDATE_NOTIFICATION_WEBHOOK: (id: string) => `/${ENDPOINT_VERSION}/notification_webhooks/${id}`,
+
+	CREATE_PAYMENT: '/api/pg/payments/netbanking',
+	CREATE_UPI_AUTO_PAY: '/api/pg/payments/nach'
 
 }
 
@@ -89,16 +95,18 @@ const POA_ENDPOINTS = {
 }
 
 const POST_BACK_URLS = {
-	MANDATE_SUCCESS: `${DOMAIN}${POST_BACK_BASE_URL}/mandate/success`
+	MANDATE_SUCCESS: `${DOMAIN}${POST_BACK_BASE_URL}/mandate/success`,
+	PURCHASE_SUCCESS: `${DOMAIN}${POST_BACK_BASE_URL}/purchase/success`
 }
 
 const WEBHOOKS_URLS = {
 	MANDATE: `${DOMAIN}${WEBHOOKS_BASE_URL}/mandate`,
-	PURCHASE: `${DOMAIN}${WEBHOOKS_BASE_URL}/purchase`
+	PURCHASE: `${DOMAIN}${WEBHOOKS_BASE_URL}/purchase`,
+	PAYMENT: `${DOMAIN}${WEBHOOKS_BASE_URL}/payment`
 }
 
 const MANDATE_THIRD_PARTY_PROVIDER = "CYBRILLAPOA"
 const ENABLED = "enabled"
 const DISABLED = "disabled"
 
-export default { BASE_URL, ENABLED, DISABLED, REDIS_CACHE_KEYS, INDIA_ANSI_CODE, POST_BACK_BASE_URL, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET, MANDATE_THIRD_PARTY_PROVIDER, POST_BACK_URLS, WEBHOOKS_URLS, API_BASE_URL, WEBHOOKS_BASE_URL,  }
+export default { BASE_URL, ENABLED, DISABLED, REDIS_CACHE_KEYS, INDIA_ANSI_CODE, INDIAN_ISD_CODE, POST_BACK_BASE_URL, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET, MANDATE_THIRD_PARTY_PROVIDER, POST_BACK_URLS, WEBHOOKS_URLS, API_BASE_URL, WEBHOOKS_BASE_URL,  }

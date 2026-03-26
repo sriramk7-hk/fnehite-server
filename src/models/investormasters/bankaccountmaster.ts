@@ -71,10 +71,15 @@ async function getBankAccountsByInvestorProfile(investorProfileId: string) {
     return bankAccounts;
 }
 
+async function getBankAccountByMasterId(bankAccountMasterId: string) {
+    let bankAccount = await bankAccountMasterModal.findOne({ bankAccountMasterId })
+    return bankAccount;
+}
+
 async function updateBankAccountMaster(bankId: string, updateObj: Record<string, any>) {
     let IdObj = DB.getObjectId(bankId);
     let updatedBankAccount = await bankAccountMasterModal.findOneAndUpdate({ _id: IdObj }, updateObj, { new: true })
     return updatedBankAccount;
 }
 
-export { createBankAccountMaster, getBankAccountsByInvestorProfile, getOneBankAccountByInvestorProfile, getBankAccountById, updateBankAccountMaster, getBankAccounts };
+export { createBankAccountMaster, getBankAccountsByInvestorProfile, getOneBankAccountByInvestorProfile, getBankAccountById, updateBankAccountMaster, getBankAccounts, getBankAccountByMasterId };

@@ -17,6 +17,8 @@ const OrderSchema = new mongoose.Schema({
     transactionPlanStatus: { type: String, enum: Object.values(TRANSACTION_PLAN_STATUS) },
     isLinkedToGoal: { type: Boolean, default: false },
     goalId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.GOALS, default: null },
+    isConsentUpdated: { type: Boolean, default: false },
+    errorCode: { type: String, default: null },
     sipDetails: {
         frequency: { type: String, enum: Object.values(SIP_FREQUENCY) },
         installmentDay: { type: Number },
@@ -94,4 +96,9 @@ export const bulkWriteOrders = async (operations: any[]) => {
 export const getSIPOrdersForInvestor = async (investorId: string) => {
     const idObj = DB.getObjectId(investorId);
     return await OrderModel.find({ investorId: idObj, orderType: ORDER_TYPE.SIP }).populate('items.fundId').sort({ placedAt: -1 });
+}
+
+export const getPendingOrdersForInvestors =  async (investorId: string) => {
+    const idObj = DB.getObjectId(investorId);
+    return await OrderModel.find({ investorId: idObj, status: { $nin: [ORDER_STATUS.SUCCESSFUL, ORDER_STATUS.CANCELLED] } }).populate('items.fundId').sort({ placedAt: -1 });
 }

@@ -5,7 +5,6 @@ import fintechPrimitives from "../constants/fintech-primitives";
 
 export const MandateSuccess = async (req: Request, res: Response, next: NextFunction) => {
    
-    console.log("MandateSuccess postback called with body:", req.body);
     try {
         res.send(`
             <!DOCTYPE html>

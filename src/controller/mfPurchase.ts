@@ -2,8 +2,8 @@ import express from "express";
 import HttpStatus from "http-status";
 import constantsFP from "../constants/fintech-primitives";
 import { logger } from "../utils/logger";
-import { createMFOrder, updateMFOrder, createPurchasePlanSIP } from "../utils/purchases/mfpurchases";
-import { createOrder, updateOrderById, getSIPOrdersForInvestor } from "../models/transactionmasters/ordermaster";
+import { createMFOrder, getMFOrder, updateMFOrder, createPurchasePlanSIP } from "../utils/purchases/mfpurchases";
+import { createOrder, updateOrderById, getSIPOrdersForInvestor, getOrderById } from "../models/transactionmasters/ordermaster";
 import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId, getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
@@ -12,9 +12,15 @@ import { getInvestmentAccountByInvestorProfile } from "../models/investormasters
 import { addToHolding } from "../models/investormasters/holdingsmaster";
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
-import { createPayment } from "../models/transactionmasters/paymentsmaster";
+import { createPayment, updatePayment, getPaymentById, getLastestPaymentByOrderId } from "../models/transactionmasters/paymentsmaster";
 import { TRANSACTION_PLAN_STATUS } from "../enums/transaction";
 import { TransformSIPOrders } from "../logic/orders";
+import { createPaymentMaster } from "../utils/transactions/payment";
+import fintechPrimitives from "../constants/fintech-primitives";
+import { getOnePhoneNumberMasterByInvestorProfileId } from "../models/investormasters/phonenumbermaster";
+import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailmaster";
+import { getBankAccountByMasterId } from "../models/investormasters/bankaccountmaster";
+import { addMinutesWithOptions } from "date-fns/fp";
 
 const CreateLumpsumPurchase = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
@@ -96,32 +102,190 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
     }
 }
 
+const GetOrderReviewStatus = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const { orderId } = req.params as any; 
+
+        if (!orderId) {
+            next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        const order = await getOrderById(String(orderId));
+        if (!order) {
+            next(new AppError('Order not found', HttpStatus.NOT_FOUND));
+            return;
+        }
+
+        let isReviewCompleted = order.status === ORDER_STATUS.PENDING;
+
+        let orderDetails = {
+            amount: parseFloat(String(order.totalAmount)),
+        }
+        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId, isReviewCompleted: isReviewCompleted, orderDetails });
+
+    } catch (error: any) {
+        logger.error('GetOrderReviewStatus error', error);
+        next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
+
+const OrderConsentUpdation = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const { orderId } = req.body;
+
+        if (!orderId) {
+            next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        const order = await getOrderById(String(orderId));
+        if (!order) {
+            next(new AppError('Order not found', HttpStatus.NOT_FOUND));
+            return;
+        }
+        const transaction = await getTransactionByOrderId(String(orderId));
+
+        if (order.isConsentUpdated) {
+            return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+        }
+
+        let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(String(order.investorId));
+        let emailMaster = await getOneEmailMasterByInvestorId(String(order.investorId));
+
+        await updateMFOrder({ 
+            id: transaction?.mfPurchaseReferenceId,
+            consent: {
+                email: emailMaster?.email,
+                isd_code: fintechPrimitives.INDIAN_ISD_CODE,
+                mobile: phoneNumberMaster?.phoneNumber
+            }
+        });
+
+        await updateOrderById(String(orderId), { isConsentUpdated: true });
+
+        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+
+    } catch (error: any) {
+        logger.error('OrderConsentUpdation error', error);
+        next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
+
+const CreatePayment = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const { orderId, transactionId, paymentMethod } = req.body;
+
+        let order = await getOrderById(String(orderId));
+        if (!order) {
+            next(new AppError('Order not found', HttpStatus.NOT_FOUND));
+            return;
+        }
+
+        let paymentObj = await getLastestPaymentByOrderId(String(orderId));
+        if (paymentObj && paymentObj.status === PAYMENT_STATUS.PENDING) {
+            return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, tokenUrl: paymentObj.tokenUrl });
+        } else if (paymentObj && paymentObj.status === PAYMENT_STATUS.SUCCESS) {
+            next(new AppError('Payment already completed for this order', HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        let transaction = await getTransactionById(String(transactionId));
+
+        let mfInvestmentAccount = await getInvestmentAccountByInvestorProfile(String(order.investorId));
+
+        let bankAccount = await getBankAccountByMasterId(String(mfInvestmentAccount?.folioDefaults?.payoutBankAccount || ''));
+
+        let payment = await createPayment({
+            orderId: orderId,
+            investorId: order.investorId,
+            bankAccountId: bankAccount?._id,
+            paymentMethod: paymentMethod,
+            amount: order.totalAmount,
+            status: PAYMENT_STATUS.INITIATED,
+            paidAt: new Date()
+        });
+
+        await updateTransactionById(String(transactionId), { paymentId: payment._id });
+        
+        let respData = await createPaymentMaster({
+            amc_order_ids: [transaction?.mfPurchaseOldReferenceId],
+			bank_account_id: bankAccount?.oldBankAccountMasterId,
+			payment_postback_url: fintechPrimitives.POST_BACK_URLS.PURCHASE_SUCCESS,
+			method: paymentMethod
+        })
+
+        if (respData && respData?.token_url) {
+            await updatePayment(String(payment._id), { paymentMasterId: respData.id, tokenUrl: respData.token_url, status: PAYMENT_STATUS.PENDING });
+            await updateMFOrder({ 
+                id: transaction?.mfPurchaseReferenceId,
+                state: ORDER_STATUS.CONFIRMED
+            });
+            return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, tokenUrl: respData.token_url });
+        }
+
+        next(new AppError('Payment initiation failed', HttpStatus.OK));
+
+    } catch (error: any) {
+        logger.error('CreatePayment error', error);
+        next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
+
+const GetOrderStatus = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        let { orderId } = req.params as any
+
+        let order = await getOrderById(orderId)
+        let transaction = await getTransactionByOrderId(orderId)
+        if (!transaction) {
+            next(new AppError('Order does not exist', HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        let paymentObj: any = transaction?.paymentId
+
+        let isOrderSuccess = order?.status === ORDER_STATUS.SUCCESSFUL
+        let isPaymentPending = paymentObj?.status === PAYMENT_STATUS.PENDING
+        let isPaymentFailed = paymentObj?.status === PAYMENT_STATUS.FAILED
+        let isPaymentSuccess = paymentObj?.status === PAYMENT_STATUS.SUCCESS
+
+
+        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, 
+            isPaymentPending, isPaymentFailed, isPaymentSuccess, isOrderSuccess
+        });
+
+    } catch (err: any) {
+        logger.error('GetOrderPaymentStatus error', err);
+        next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
+
 const CompleteLumpsumOrder = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { orderId, transactionId, paymentMethod, paymentStatus } = req.body;
+        const { orderId, transactionId } = req.body;
         if (!orderId) { next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST)); return; }
 
-        let isPaymentSuccessful = paymentStatus === PAYMENT_STATUS.SUCCESS;
+        let transaction = await getTransactionByOrderId(String(orderId));
 
+        let payment: any = transaction?.paymentId;
+        if (!payment) {
+            next(new AppError('Payment record not found', HttpStatus.NOT_FOUND));
+            return;
+        }
 
-        const tx = await getTransactionById(String(transactionId));
-        if (!tx) {
+        let isPaymentSuccessful = false
+        if (payment && payment.status === PAYMENT_STATUS.SUCCESS) {
+            isPaymentSuccessful = true;
+        }
+
+        if (!transaction) {
             next(new AppError('Transaction not found', HttpStatus.NOT_FOUND));
             return;
         }
 
-        let payment = await createPayment({
-            orderId: tx.orderId,
-            investorId: tx.investorId,
-            bankAccountId: null, // This can be extended to accept bank account details
-            paymentMethod: paymentMethod,
-            amount: tx.amount,
-            status: isPaymentSuccessful ? PAYMENT_STATUS.SUCCESS : PAYMENT_STATUS.FAILED,
-            paidAt: new Date()
-        });
-
         if (!isPaymentSuccessful) {
-            await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.FAILED, paymentId: payment._id });
+            await updateTransactionById(String(transaction._id), { status: TRANSACTION_STATUS.FAILED });
             await updateOrderById(String(orderId), { status: ORDER_STATUS.FAILED });
             next(new AppError('Payment failed', HttpStatus.PAYMENT_REQUIRED));
             return;
@@ -130,18 +294,15 @@ const CompleteLumpsumOrder = async (req: express.Request, res: express.Response,
 
             const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.SUCCESSFUL });
             // update holding: add invested amount and units (if computed)
-            await addToHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), 0);
+            await addToHolding(String(transaction.investorId), String(transaction.fundId), Number(transaction.amount), 0);
 
             // update transaction status
-            await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS, paymentId: payment._id });
+            await updateTransactionById(String(transaction._id), { status: TRANSACTION_STATUS.SUCCESS });
 
-            await updateMFOrder({ id: tx.mfPurchaseReferenceId, status: ORDER_STATUS.CONFIRMED });
         } catch (e: any) {
-            logger.error('Error updating transaction or holdings for tx', { txId: String(tx._id), error: e });
+            logger.error('Error updating transaction or holdings for tx', { txId: String(transaction._id), error: e });
         }
-        
-
-        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS });
+        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, isOrderComplete: true });
     } catch (error: any) {
         logger.error('CompleteOrderAfterPayment error', error);
         next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
@@ -282,4 +443,4 @@ const GetSIPForInvestors = async (req: express.Request, res: express.Response, n
 };
 
 
-export { CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, CreateSIP, GetSIPForInvestors };
+export { CreateLumpsumPurchase, CreatePayment, GetOrderReviewStatus, OrderConsentUpdation, CompleteLumpsumOrder, RetryLumpsumPurchase, CreateSIP, GetSIPForInvestors, GetOrderStatus };

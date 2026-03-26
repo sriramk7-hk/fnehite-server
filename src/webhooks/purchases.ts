@@ -3,7 +3,9 @@ import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
 import { createWebhooksEvent, getEventByMasterId } from "../models/webhooksevent";
 import { updateOrderById } from "../models/transactionmasters/ordermaster";
-import { getTransactionByMfPurchaseReferenceId } from "../models/transactionmasters/transactionmaster";
+import { getTransactionByMfPurchaseReferenceId, updateTransactionById } from "../models/transactionmasters/transactionmaster";
+import fintechPrimitives from "../constants/fintech-primitives";
+import { ORDER_STATUS, TRANSACTION_STATUS } from "../enums/transaction";
 
 export const PURCHASE_EVENTS = {
     MF_PURCHASE_CREATED: "mf_purchase.created",
@@ -16,10 +18,27 @@ export const PURCHASE_EVENTS = {
     MF_PURCHASE_REVIEW_COMPLETED: "mf_purchase.review_completed"
 }
 
-const handlePurchaseStatusUpdate = async (purchaseId: string, status: string) => {
+export const PURCHASE_EVENTS_URL = [
+    { event: PURCHASE_EVENTS.MF_PURCHASE_SUBMITTED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
+    { event: PURCHASE_EVENTS.MF_PURCHASE_CONFIRMED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
+    { event: PURCHASE_EVENTS.MF_PURCHASE_REVIEW_COMPLETED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
+    { event: PURCHASE_EVENTS.MF_PURCHASE_CANCELLED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
+    { event: PURCHASE_EVENTS.MF_PURCHASE_REVERSED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE },
+    { event: PURCHASE_EVENTS.MF_PURCHASE_FAILED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE }
+]
+
+const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
+    let status = purchaseObj?.state || "";
+    let updateObj: Record<string, any> = { status };
     let transaction = await getTransactionByMfPurchaseReferenceId(purchaseId);
     if (transaction) {
-        await updateOrderById(String(transaction._id), { status });
+        if (status === ORDER_STATUS.FAILED) {
+            updateObj.errorCode = purchaseObj?.failure_code || "Unknown error";
+            await updateTransactionById(String(transaction._id), { status: TRANSACTION_STATUS.FAILED });
+        } else if (status === ORDER_STATUS.SUCCESSFUL) {
+            await updateTransactionById(String(transaction._id), { folioNumber: purchaseObj?.folio_number });
+        }
+        await updateOrderById(String(transaction.orderId), updateObj);
     }
 }
 
@@ -38,8 +57,9 @@ export const HandleWebhookEventPurchases = async (req: Request, res: Response, n
             return;
         }
 
-        let purchaseId = data?.object?.id || "";
-        let purchaseStatus = data?.object?.state || "";
+        let purchaseObject = data?.object || {};
+        let purchaseId = purchaseObject?.id || "";
+        let purchaseStatus = purchaseObject?.state || "";
         await createWebhooksEvent({
             webhooksMasterId: id,
             type, eventTime: time,
@@ -49,20 +69,27 @@ export const HandleWebhookEventPurchases = async (req: Request, res: Response, n
             }
         })
 
-        console.log("PURCHASE EVENT DATA", data?.object)
+        console.log("PURCHASE EVENT", purchaseObject)
 
         switch (type) {
             case PURCHASE_EVENTS.MF_PURCHASE_REVIEW_COMPLETED:
-                await handlePurchaseStatusUpdate(purchaseId, purchaseStatus);
+                await handlePurchaseUpdate(purchaseId, purchaseObject);
                 break;
             case PURCHASE_EVENTS.MF_PURCHASE_CREATED:
-                await handlePurchaseStatusUpdate(purchaseId, purchaseStatus);
+                await handlePurchaseUpdate(purchaseId, purchaseObject);
                 break;
             case PURCHASE_EVENTS.MF_PURCHASE_SUBMITTED:
-                await handlePurchaseStatusUpdate(purchaseId, purchaseStatus);
+                await handlePurchaseUpdate(purchaseId, purchaseObject);
                 break;
             case PURCHASE_EVENTS.MF_PURCHASE_CONFIRMED:
-                await handlePurchaseStatusUpdate(purchaseId, purchaseStatus);
+                await handlePurchaseUpdate(purchaseId, purchaseObject);
+                break;
+            case PURCHASE_EVENTS.MF_PURCHASE_FAILED:
+                await handlePurchaseUpdate(purchaseId, purchaseObject);
+                break;
+            case PURCHASE_EVENTS.MF_PURCHASE_SUCCESSFUL:
+                console.log("################Purchase Success#############");
+                await handlePurchaseUpdate(purchaseId, purchaseObject);
                 break;
         }
 
