@@ -3,9 +3,9 @@ import { CatchAsync } from "../utils/error-handler"
 import { GetIndividualMutualFunds, GetBundleMutualFunds } from "../controller/mutualfunds"
 import { 
     CreatePayment, GetOrderReviewStatus, OrderConsentUpdation, 
-    CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, 
-    CreateSIP, GetSIPForInvestors , GetOrderStatus
+    CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, GetOrderStatus
 } from "../controller/mfPurchase"
+import { CreateSIP, GetSIPForInvestors } from "../controller/mfPurchasePlan"
 import { CreateRedemption, CompleteRedemption } from "../controller/mfRedemption"
 import { cacheMiddleware } from "../middleware/redis"
 import constants from "../constants"

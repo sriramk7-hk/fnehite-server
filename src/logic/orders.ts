@@ -201,6 +201,8 @@ export const GenerateSIPInstallment = async (order: any) => {
             transactionPlanStatus: isAllInstallmentsFilled ? TRANSACTION_PLAN_STATUS.COMPLETED : TRANSACTION_PLAN_STATUS.ACTIVE
         });
 
+        
+
         await createTransaction({
             orderId: order._id,
             investorId: order.investorId,

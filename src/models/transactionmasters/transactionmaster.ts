@@ -17,7 +17,6 @@ const transactionSchema = new mongoose.Schema({
     
     mfRedemptionReferenceId: { type: String },
     mfRedemptionOldReferenceId: { type: Number },
-    mfPurchasePlanReferenceId: { type: String },
 
     // Financial Details
     transactionType: { type: String, enum: Object.values(TRANSACTION_TYPE) },

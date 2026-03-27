@@ -90,8 +90,8 @@ async function InitializeServer() {
 		// })
 
 
-		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_redemptions')
-		// console.log("Response Data", res.data)
+		let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchase_plans')
+		console.log("Response Data", res.data)
 
 	} catch (error: any) {
 		if (error.response) {

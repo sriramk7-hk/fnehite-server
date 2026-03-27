@@ -19,6 +19,7 @@ const OrderSchema = new mongoose.Schema({
     goalId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.GOALS, default: null },
     isConsentUpdated: { type: Boolean, default: false },
     errorCode: { type: String, default: null },
+    mfPurchasePlanReferenceId: { type: String },
     sipDetails: {
         frequency: { type: String, enum: Object.values(SIP_FREQUENCY) },
         installmentDay: { type: Number },
@@ -58,6 +59,10 @@ export const createOrder = async (orderObj: Record<string, any>) => {
 export const updateOrderById = async (id: string, updateObj: Record<string, any>) => {
     const idObj = DB.getObjectId(id);
     return await OrderModel.findOneAndUpdate({ _id: idObj }, updateObj, { new: true });
+}
+
+export const updateOrderByMfPurchasePlanId = async (id: string, updateObj: Record<string, any>) => {
+    return await OrderModel.findOneAndUpdate({ mfPurchasePlanReferenceId: id }, updateObj, { new: true });
 }
 
 export const getOrderById = async (id: string) => {
