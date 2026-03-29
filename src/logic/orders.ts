@@ -1,6 +1,6 @@
 import { formatISODate } from "../utils/util"
-import { updateOrderById } from "../models/transactionmasters/ordermaster"
-import { TRANSACTION_PLAN_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, ORDER_STATUS_TEXT, TRANSACTION_PLAN_LABELS, ORDER_STATUS, PAYMENT_STATUS } from "../enums/transaction";
+import { updateOrderById, createOrder } from "../models/transactionmasters/ordermaster"
+import { TRANSACTION_PLAN_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, ORDER_STATUS_TEXT, TRANSACTION_PLAN_LABELS, ORDER_STATUS, PAYMENT_STATUS, ORDER_TYPE } from "../enums/transaction";
 import { createTransaction } from "../models/transactionmasters/transactionmaster";
 import { addDays, getDay, getMonth, getYear, isAfter, format, isEqual } from 'date-fns';
 import { SIP_FREQUENCY } from "../enums/funds";
@@ -8,6 +8,7 @@ import { AppError } from "../utils/error-handler";
 import HttpStatus from 'http-status';
 import { addToHolding } from "../models/investormasters/holdingsmaster";
 import { logger } from "../utils/logger";
+import { generateSIPInstallment } from "../utils/purchases/mfpurchases";
 
 /**
  * Calculates the next installment date for a SIP order.
@@ -143,38 +144,35 @@ export function getNextInstallmentDate(fromDate: Date, frequency: string, instal
     return nextDate;
 }
 
-export const TransformSIPOrders = (orders: any, transactions: any) => {
-    return orders.map((order: any) => {
+export const TransformSIPOrders = (plans: any, orders: any, transactions: any) => {
+    return plans.map((plan: any) => {
 
-        let transactionForOrder = transactions.find((tx: any) => String(tx.orderId) === String(order._id))
+        let order = orders.find((od: any) => String(od.sipPlanOrderId) === String(plan._id))
+        let transactionForOrder = transactions.filter((tx: any) => String(tx.orderId) === String(order?._id))
 
-        console.log(order.items, order.items[0] || {})
+        console.log("SIP", order, transactions, transactionForOrder)
         return {
-            isActive: order?.sipDetails.isActive ? true : false,
-            funds: order?.items.map((item: any) => ({
-                id: item?.fundId?._id,
-                name: item?.fundId?.fundName,
+            id: plan?._id,
+            isActive: plan?.sipDetails.isActive ? true : false,
+            funds: plan?.items.map((item: any) => ({
+                name: item?.fundId?.schemeName,
                 amount: parseFloat(item?.amount),
             })),
-            statusText: TRANSACTION_PLAN_LABELS[order.transactionPlanStatus] || order.transactionPlanStatus,
-            lastInstallmentDate: order?.sipDetails.lastInstallmentDate,
-            nextInstallmentDate: order?.sipDetails.nextInstallmentDate,
-            numberOfInstallments: order?.sipDetails.totalInstallments,
-            completedInstallments: order?.sipDetails.filledInstallments,
+            statusText: TRANSACTION_PLAN_LABELS[plan?.transactionPlanStatus] || plan?.transactionPlanStatus,
+            isReviewCompleted: plan.transactionPlanStatus === TRANSACTION_PLAN_STATUS.REVIEW_COMPLETED ? true : false,
+            lastInstallmentDate: plan?.sipDetails.lastInstallmentDate,
+            nextInstallmentDate: plan?.sipDetails.nextInstallmentDate,
+            numberOfInstallments: plan?.sipDetails.totalInstallments,
+            completedInstallments: plan?.sipDetails.filledInstallments,
             transactions: transactionForOrder && transactionForOrder.length > 0 ? transactionForOrder.map((tx: any) => ({
-                id: tx?._id,
-                fundId: tx?.fundId,
-                amount: tx?.amount,
+                amount: parseFloat(tx?.amount),
+                statusText: tx?.status,
+                paymentStatus: tx?.paymentId?.status,
                 date: formatISODate(tx?.placedAt),
             })) : [],
-            placedAt: order?.placedAt
+            placedAt: plan?.placedAt
         }
     })
-}
-
-export const ActivateSIPOrder = (order: any) => {
-    let nextInstallmentDate = getNextInstallmentDate(new Date(), order.sipDetails.frequency, order.sipDetails.installmentDay);
-    updateOrderById(order._id, { transactionPlanStatus: TRANSACTION_PLAN_STATUS.ACTIVE, "sipDetails.isActive": true, "sipDetails.activationDate": new Date(), "sipDetails.nextInstallmentDate": nextInstallmentDate });
 }
 
 export const GenerateSIPInstallment = async (order: any) => {
@@ -193,26 +191,46 @@ export const GenerateSIPInstallment = async (order: any) => {
 
     if (isEqual(nextInstallmentDateFromDB, format(new Date(), 'yyyy-MM-dd'))) {
         let isAllInstallmentsFilled = order.sipDetails.filledInstallments + 1 >= order.sipDetails.totalInstallments;
-        await updateOrderById(order._id, { 
-            "sipDetails.lastInstallmentDate": order.sipDetails.nextInstallmentDate,
-            "sipDetails.nextInstallmentDate": calculatedNextInstallmentDate,
-            "sipDetails.filledInstallments": order.sipDetails.filledInstallments + 1,
-            "sipDetails.isActive": isAllInstallmentsFilled ? false : true,
-            transactionPlanStatus: isAllInstallmentsFilled ? TRANSACTION_PLAN_STATUS.COMPLETED : TRANSACTION_PLAN_STATUS.ACTIVE
-        });
 
-        
-
-        await createTransaction({
-            orderId: order._id,
-            investorId: order.investorId,
-            fundId: order.items[0].fundId,
-            amount: order.items[0].amount,
-            transactionType: TRANSACTION_TYPE.BUY,
-            status: TRANSACTION_STATUS.SUCCESS
+        let installment = await generateSIPInstallment({
+            plan: order?.mfPurchasePlanReferenceId
         })
 
-        await addToHolding(String(order.investorId), String(order.items[0].fundId), Number(order.items[0].amount), 0);
+        logger.info("Generated Installment", installment)
+
+        if (installment && installment?.id) {
+            await updateOrderById(order._id, { 
+                "sipDetails.lastInstallmentDate": order.sipDetails.nextInstallmentDate,
+                "sipDetails.nextInstallmentDate": calculatedNextInstallmentDate,
+                "sipDetails.filledInstallments": order.sipDetails.filledInstallments + 1,
+                "sipDetails.isActive": isAllInstallmentsFilled ? false : true,
+                transactionPlanStatus: isAllInstallmentsFilled ? TRANSACTION_PLAN_STATUS.COMPLETED : TRANSACTION_PLAN_STATUS.ACTIVE
+            });
+
+            let subOrder = await createOrder({
+                investorId: order.investorId,
+                orderType: ORDER_TYPE.LUMPSUM,
+                totalAmount: installment?.amount,
+                isSIPPlanOrder: true,
+                sipPlanOrderId: order._id,
+                status: installment?.state,
+                items: order?.items
+            })
+
+            if (subOrder) {
+                await createTransaction({
+                    orderId: subOrder._id,
+                    investorId: subOrder.investorId,
+                    fundId: subOrder.items?.[0]?.fundId,
+                    amount: subOrder.items?.[0]?.amount,
+                    transactionType: TRANSACTION_TYPE.BUY,
+                    status: TRANSACTION_STATUS.PENDING,
+                    mfPurchaseReferenceId: installment?.id,
+                    mfPurchaseOldReferenceId: installment?.old_id,
+                })
+            }
+        }
+        
     } else {
         logger.warn(`Calculated next installment date ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')} does not match today's date for order ID: ${order._id}. Skipping installment generation.`);
         return;
@@ -227,7 +245,7 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
         let item = order?.items?.[0] || {}
         let transactionForOrder = transactions.find((tx: any) => String(tx.orderId) === String(order._id))
 
-        if (transactionForOrder.transactionType === TRANSACTION_TYPE.BUY) {
+        if (transactionForOrder && transactionForOrder.transactionType === TRANSACTION_TYPE.BUY) {
             processedOrders.push({
                 orderId: order?._id,
                 transactionId: transactionForOrder?._id || "",

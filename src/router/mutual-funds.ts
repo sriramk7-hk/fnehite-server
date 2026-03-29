@@ -5,7 +5,7 @@ import {
     CreatePayment, GetOrderReviewStatus, OrderConsentUpdation, 
     CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, GetOrderStatus
 } from "../controller/mfPurchase"
-import { CreateSIP, GetSIPForInvestors } from "../controller/mfPurchasePlan"
+import { CreateSIP, GetSIPForInvestors, PurchasePlanConsentUpdation } from "../controller/mfPurchasePlan"
 import { CreateRedemption, CompleteRedemption } from "../controller/mfRedemption"
 import { cacheMiddleware } from "../middleware/redis"
 import constants from "../constants"
@@ -29,6 +29,7 @@ const WITH_TOKEN = (router: express.Router) => {
     router.post("/purchase/payment", CatchAsync(CreatePayment))
 
     router.patch("/purchase/consent", CatchAsync(OrderConsentUpdation))
+    router.patch("/sip/consent", CatchAsync(PurchasePlanConsentUpdation))
 }
 
 export default { WITH_TOKEN }

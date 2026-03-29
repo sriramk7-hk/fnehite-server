@@ -7,7 +7,7 @@ import { getTransactionByMfPurchaseReferenceId, updateTransactionById } from "..
 import fintechPrimitives from "../constants/fintech-primitives";
 import { ORDER_STATUS, TRANSACTION_STATUS } from "../enums/transaction";
 import { getFundByISIN } from "../models/mutualfundsmaster";
-import { updateHoldingsFolio } from "../models/investormasters/holdingsmaster";
+import { addToHolding, updateHoldingsFolio } from "../models/investormasters/holdingsmaster";
 
 export const PURCHASE_EVENTS = {
     MF_PURCHASE_CREATED: "mf_purchase.created",
@@ -43,6 +43,8 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
             await updateTransactionById(String(transaction?._id), { status: TRANSACTION_STATUS.FAILED });
         } else if (status === ORDER_STATUS.SUCCESSFUL) {
             let fund = await getFundByISIN(isin)
+            // update holding: add invested amount and units (if computed)
+            await addToHolding(String(transaction.investorId), String(transaction.fundId), Number(transaction.amount), 0);
             await updateHoldingsFolio(String(fund?._id), String(transaction?.investorId), folioNumber, amount)
             await updateTransactionById(String(transaction?._id), { folioNumber });
         }

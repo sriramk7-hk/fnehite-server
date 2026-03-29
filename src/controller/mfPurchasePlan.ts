@@ -6,8 +6,8 @@ import { AppError } from "../utils/error-handler";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { createPurchasePlanSIP, updatePurchasePlanSIP } from "../utils/purchases/mfpurchases";
-import { createOrder, updateOrderById, getSIPOrdersForInvestor, getOrderById } from "../models/transactionmasters/ordermaster";
-import { ORDER_TYPE, TRANSACTION_PLAN_STATUS } from "../enums/transaction";
+import { createOrder, updateOrderById, getSIPPlanOrdersForInvestor, getSIPOrdersForPlans, getOrderById } from "../models/transactionmasters/ordermaster";
+import { ORDER_TYPE, PAYMENT_METHODS, TRANSACTION_PLAN_STATUS } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import constants from "../constants";
 import { getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
@@ -66,6 +66,7 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
             installment_day: frequency === SIP_FREQUENCY.DAILY ? null : 1,
             auto_generate_installments: true,
             user_ip: ip_address,
+            payment_method: PAYMENT_METHODS.MANDATE.toLowerCase(),
             payment_source: mandate?.mandateOldReferenceId
         };
 
@@ -110,7 +111,7 @@ const PurchasePlanConsentUpdation = async (req: express.Request, res: express.Re
 
         await updatePurchasePlanSIP({ 
             id: order?.mfPurchasePlanReferenceId,
-            transactionPlanStatus: TRANSACTION_PLAN_STATUS.CONFIRMED,
+            state: TRANSACTION_PLAN_STATUS.CONFIRMED,
             consent: {
                 email: emailMaster?.email,
                 isd_code: fintechPrimitives.INDIAN_ISD_CODE,
@@ -132,10 +133,14 @@ const GetSIPForInvestors = async (req: express.Request, res: express.Response, n
     try {
         const { investorId }: { investorId: string } = req.params as any;
         
-        let sipOrders = await getSIPOrdersForInvestor(investorId);
+        let sipPlans = await getSIPPlanOrdersForInvestor(investorId);
+
+        let sipOrders = await getSIPOrdersForPlans(sipPlans.map((plan: any) => String(plan._id)))
+
+        console.log("SIP Orders", sipOrders)
         let transactionsBasedOnOrders = await getTransactionsByOrderIds(sipOrders.map((order: any) => String(order._id)));
 
-        let transformedOrders = TransformSIPOrders(sipOrders, transactionsBasedOnOrders);
+        let transformedOrders = TransformSIPOrders(sipPlans, sipOrders, transactionsBasedOnOrders);
 
         return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, sipOrders: transformedOrders });
 
@@ -146,4 +151,4 @@ const GetSIPForInvestors = async (req: express.Request, res: express.Response, n
 };
 
 
-export { CreateSIP, GetSIPForInvestors };
+export { CreateSIP, GetSIPForInvestors, PurchasePlanConsentUpdation };

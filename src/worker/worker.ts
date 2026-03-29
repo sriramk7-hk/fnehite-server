@@ -1,10 +1,9 @@
-import { activateCreatedSIPOrders, generateSIPInstallments } from "./sip-worker";
+import { generateSIPInstallments } from "./sip-worker";
 import cron from "node-cron";
 
 const StartWorker = () => {
     console.log("Worker started and scheduled tasks are set up.");
-    cron.schedule("*/15 * * * *", async () => {
-        await activateCreatedSIPOrders();
+    cron.schedule("*/1 * * * *", async () => {
         await generateSIPInstallments();
     });
 }

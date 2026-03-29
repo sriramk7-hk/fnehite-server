@@ -12,12 +12,12 @@ export const PURCHASE_PLAN_EVENTS = {
     MF_PURCHASE_PLAN_CANCELLED: "mf_purchase_plan.cancelled",
     MF_PURCHASE_PLAN_FAILED: "mf_purchase_plan.failed",
     MF_PURCHASE_PLAN_COMPLETED: "mf_purchase_plan.completed",
-    MF_PURCHASE_PLAN_SUBMITTED: "mf_purchase.submitted",
-    MF_PURCHASE_PLAN_CONFIRMED: "mf_purchase.confirmed",
-    MF_PURCHASE_PLAN_REVIEW_COMPLETED: "mf_purchase.review_completed"
+    MF_PURCHASE_PLAN_SUBMITTED: "mf_purchase_plan.submitted",
+    MF_PURCHASE_PLAN_CONFIRMED: "mf_purchase_plan.confirmed",
+    MF_PURCHASE_PLAN_REVIEW_COMPLETED: "mf_purchase_plan.review_completed"
 }
 
-export const PURCHASE_EVENTS_URL = [
+export const PURCHASE_PLAN_EVENTS_URL = [
     { event: PURCHASE_PLAN_EVENTS.MF_PURCHASE_PLAN_CREATED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE_PLAN },
     { event: PURCHASE_PLAN_EVENTS.MF_PURCHASE_PLAN_ACTIVATED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE_PLAN },
     { event: PURCHASE_PLAN_EVENTS.MF_PURCHASE_PLAN_CANCELLED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE_PLAN },
@@ -31,6 +31,14 @@ export const PURCHASE_EVENTS_URL = [
 const handlePurchasePlanUpdate = async (purchasePlanId: string, purchasePlanObj: any) => {
     let transactionPlanStatus = purchasePlanObj?.state || "";
     let updateObj: Record<string, any> = { transactionPlanStatus };
+
+    if (transactionPlanStatus === TRANSACTION_PLAN_STATUS.ACTIVE) {
+        updateObj["sipDetails.isActive"] = true
+        updateObj["sipDetails.activationDate"] = purchasePlanObj?.activated_at
+        updateObj["sipDetails.nextInstallmentDate"] = purchasePlanObj?.next_installment_date
+        updateObj["sipDetails.startDate"] = purchasePlanObj?.start_date
+        updateObj["sipDetails.endDate"] = purchasePlanObj?.end_date
+    }
     await updateOrderByMfPurchasePlanId(purchasePlanId, updateObj);
 }
 

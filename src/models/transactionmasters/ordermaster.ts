@@ -20,6 +20,8 @@ const OrderSchema = new mongoose.Schema({
     isConsentUpdated: { type: Boolean, default: false },
     errorCode: { type: String, default: null },
     mfPurchasePlanReferenceId: { type: String },
+    isSIPPlanOrder: { type: Boolean },
+    sipPlanOrderId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.ORDERS },
     sipDetails: {
         frequency: { type: String, enum: Object.values(SIP_FREQUENCY) },
         installmentDay: { type: Number },
@@ -106,4 +108,14 @@ export const getSIPOrdersForInvestor = async (investorId: string) => {
 export const getPendingOrdersForInvestors =  async (investorId: string) => {
     const idObj = DB.getObjectId(investorId);
     return await OrderModel.find({ investorId: idObj, status: { $nin: [ORDER_STATUS.SUCCESSFUL, ORDER_STATUS.CANCELLED] } }).populate('items.fundId').sort({ placedAt: -1 });
+}
+
+export const getSIPPlanOrdersForInvestor = async (investorId: string) => {
+    const idObj = DB.getObjectId(investorId);
+    return await OrderModel.find({ mfPurchasePlanReferenceId: { $ne: null }, investorId: idObj, orderType: ORDER_TYPE.SIP }).populate('items.fundId').sort({ placedAt: -1 });
+}
+
+export const getSIPOrdersForPlans = async (orderIds: string[]) => {
+    const orderIdObjs = orderIds.map(id => DB.getObjectId(id));
+    return await OrderModel.find({ isSIPPlanOrder: true, sipPlanOrderId: { $in: orderIdObjs }, orderType: ORDER_TYPE.LUMPSUM }).populate('items.fundId').sort({ placedAt: -1 });
 }

@@ -87,4 +87,16 @@ async function updatePurchasePlanSIP(payload: any) {
 	}
 }
 
-export { createMFOrder, getMFOrder, updatePurchasePlanSIP, updateMFOrder, createMFRedemption, updateMFRedemption, createPurchasePlanSIP }
+async function generateSIPInstallment(payload: any) {
+	try {
+		logger.info('Calling Fintech Primitives Generate Installment SIP', { endpoint: fintechPrimitives.ENDPOINTS.GENERATE_SIP_INSTALLMENT, payload });
+		const resp = await FintechPrimitivesServiceClient.post(fintechPrimitives.ENDPOINTS.GENERATE_SIP_INSTALLMENT as string, payload);
+		logger.info('Fintech Primitives Generate Installment SIP response', resp.data);
+		return resp.data;
+	} catch (error: any) {
+		logger.error("Error updating Purchase Plan SIP:", error.response?.data || error.message || error);
+        throw new Error("Failed to Generate Installment SIP");
+	}
+}
+
+export { createMFOrder, getMFOrder, updatePurchasePlanSIP, updateMFOrder, createMFRedemption, updateMFRedemption, createPurchasePlanSIP, generateSIPInstallment }

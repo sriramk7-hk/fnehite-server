@@ -9,7 +9,6 @@ import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_STATUS } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
-import { addToHolding } from "../models/investormasters/holdingsmaster";
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
 import { createPayment, updatePayment, getPaymentById, getLastestPaymentByOrderId } from "../models/transactionmasters/paymentsmaster";
@@ -234,8 +233,6 @@ const CompleteLumpsumOrder = async (req: express.Request, res: express.Response,
         try {
 
             const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.SUCCESSFUL });
-            // update holding: add invested amount and units (if computed)
-            await addToHolding(String(transaction.investorId), String(transaction.fundId), Number(transaction.amount), 0);
 
             // update transaction status
             await updateTransactionById(String(transaction._id), { status: TRANSACTION_STATUS.SUCCESS });
