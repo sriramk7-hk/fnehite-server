@@ -16,7 +16,7 @@ async function InitializeServer() {
 		// await AddPreloadedBundleMutualFunds()
 
 
-		// await RegisterWebhooks();
+		// await RegisterWebhooks()
 
 		// StartWorker();
 
@@ -35,6 +35,7 @@ async function InitializeServer() {
 		// mfp_f69e042267144236aa19b2bc929276fe
 		// let res = await FintechPrimitivesServiceClient.post('/v2/mf_purchases/mfp_1e9c83f21389467c9714f30a77274a67/retry')
 		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchases')
+
 
 		// let res = await FintechPrimitivesServiceClient.patch('/v2/mf_purchases', {
 		// 	id: "mfp_f69e042267144236aa19b2bc929276fe",
@@ -91,7 +92,7 @@ async function InitializeServer() {
 
 
 		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchase_plans')
-		// console.log("Response Data", res.data?.data?.[0])
+		// console.log("Response Data", res.data?.data?.splice(0, 3))
 
 	} catch (error: any) {
 		if (error.response) {

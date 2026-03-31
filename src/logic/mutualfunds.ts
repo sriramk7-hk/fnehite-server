@@ -9,6 +9,9 @@ import { getProfileById } from "../models/investormasters/investorprofilemaster"
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId, getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
 import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE as TRANSACTION_TYPE_1, PAYMENT_STATUS } from "../enums/transaction";
+import { logger } from "../utils/logger";
+import { getIndividualFunds } from "../models/mutualfundsmaster";
+import { createBatchMFOrder, generateUniqueBundleOrderId } from "../utils/purchases/mfpurchases";
 
 function getLumpsumObject(thresholds: any[]): any {
 	if (!Array.isArray(thresholds)) return null;
@@ -122,72 +125,115 @@ const TransformRawBundledMutualFundsData = (data: any) => {
 	});
 }
 
-export const CreateLumpsumOrder = async (data: { investorId: string; isin: string; amount: number; ipAddress?: string; }) => {
+export const InitiateMFLumpsumPurchase = async (data: { investorId: string; isin: string; amount: number; ipAddress?: string; }) => {
     const { investorId, isin, amount, ipAddress } = data;
 
-    // 1. Fetch local records
+    // 1. Fetch requirements for the external payload
     const investor = await getProfileById(investorId);
     const fund = await getFundByISIN(isin);
+    const investmentAccount = await getInvestmentAccountByInvestorProfile(investorId);
 
     if (!investor) throw new Error('INVESTOR_NOT_FOUND');
     if (!fund) throw new Error('FUND_NOT_FOUND');
+    if (!investmentAccount?.investaccountMasterId) throw new Error('INVESTMENT_ACCOUNT_REQUIRED');
 
-    // 2. Create local order
-    const orderObj: any = {
-        investorId: investor._id,
-        orderType: ORDER_TYPE.LUMPSUM,
-        totalAmount: amount,
-        status: ORDER_STATUS.UNDER_REVIEW,
-        items: [{ fundId: fund._id, amount: amount }]
-    };
-    const newOrder = await createOrder(orderObj);
-
-    // 3. Create local transaction
-    const txObj: any = {
-        orderId: newOrder._id,
-        investorId: investor._id,
-        fundId: fund._id,
-        transactionType: TRANSACTION_TYPE_1.BUY,
-        amount: amount,
-        status: TRANSACTION_STATUS.PENDING
-    };
-    const newTx = await createTransaction(txObj);
-
-    // 4. Prepare External Payload
-    let investmentAccount = await getInvestmentAccountByInvestorProfile(String(investor._id));
     const payload = {
-        mf_investment_account: investmentAccount?.investaccountMasterId || "",
+        mf_investment_account: investmentAccount.investaccountMasterId,
         scheme: fund.isin,
         amount: amount,
         user_ip: ipAddress,
     };
 
+    // 2. Call Third Party API
+    // We do this BEFORE creating local records to ensure we only save what actually exists externally
+    const apiResponse = await createMFOrder(payload);
+
+    // 3. Pass the response and local metadata to the processing function
+    return { apiResponse, fundId: fund?._id };
+};
+
+export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { uniqueBundleOrderId?: string, bundleId?: string, investorInternalId: any; fundInternalId: any; }) => {
+    const { investorInternalId, fundInternalId, bundleId, uniqueBundleOrderId } = metadata;
+    const amount = apiResponse.amount;
+
     try {
-        const respData = await createMFOrder(payload);
+        // 1. Create local order
+        const orderObj = {
+            investorId: investorInternalId,
+            orderType: ORDER_TYPE.LUMPSUM,
+            totalAmount: amount,
+            status: apiResponse.state || ORDER_STATUS.UNDER_REVIEW, // Use API state
+            items: [{ fundId: fundInternalId, amount: amount }]
+        } as any;
+        const newOrder = await createOrder(orderObj);
 
-        // Update with external references
-        const externalRef = respData?.id || "";
-        const oldExternalRef = respData?.old_id || 0;
-        
-        if (externalRef) {
-            await updateTransactionById(String(newTx._id), { 
-                mfPurchaseReferenceId: externalRef, 
-                mfPurchaseOldReferenceId: oldExternalRef 
-            });
-        }
+		if (bundleId) {
+			orderObj.bundleId = bundleId
+			orderObj.uniqueBundleOrderId = uniqueBundleOrderId
+		}
 
-        await updateOrderById(String(newOrder._id), { status: respData?.state });
+        // 2. Create local transaction
+        const txObj = {
+            orderId: newOrder._id,
+            investorId: investorInternalId,
+            fundId: fundInternalId,
+            transactionType: TRANSACTION_TYPE_1.BUY,
+            amount: amount,
+            status: apiResponse.state === ORDER_STATUS.FAILED ? TRANSACTION_STATUS.FAILED : TRANSACTION_STATUS.PENDING,
+            mfPurchaseReferenceId: apiResponse.id, // ID from the response
+            mfPurchaseOldReferenceId: apiResponse.old_id
+        };
+        const newTx = await createTransaction(txObj);
 
-        return { orderId: newOrder._id, transactionId: newTx._id };
-        
-    } catch (err: any) {
-        // Rollback/Mark status as failed locally
-        await updateTransactionById(String(newTx._id), { status: TRANSACTION_STATUS.FAILED });
-        await updateOrderById(String(newOrder._id), { status: ORDER_STATUS.FAILED });
-        
-        // Re-throw to be handled by controller
-        throw err;
+        return { 
+            orderId: newOrder._id, 
+            transactionId: newTx._id, 
+            externalId: apiResponse.id 
+        };
+
+    } catch (err) {
+        logger.error("Critical Error: API succeeded but local DB failed to sync.", err);
+        // Note: At this point, the purchase exists externally. 
+        // You may need a reconciliation job or a highly descriptive error.
+        throw new Error("LOCAL_SYNC_FAILED");
     }
 };
+
+ export const ProcessBatchLumpsumOrder = async (orders: any, { investorId, ip_address, bundleId, uniqueBundleOrderId }: any) => {
+
+	const investor = await getProfileById(investorId);
+	if (!investor) throw new Error('INVESTOR_NOT_FOUND');
+
+	let funds = await getIndividualFunds()
+	let fundMap = new Map()
+	funds.map((val) => fundMap.set(val.isin, val._id.toString()))
+
+	let investmentAccount = await getInvestmentAccountByInvestorProfile(String(investor._id));
+
+	let mfPurchaseOrders = [] as any
+
+
+	orders.map((val: any) => {
+
+		mfPurchaseOrders.push({
+			mf_investment_account: investmentAccount?.investaccountMasterId || "",
+			scheme: val.isin,
+			amount: val.amount,
+			user_ip: ip_address,
+		})
+	})
+
+	let mfPurchases = await createBatchMFOrder({
+		mf_purchases: mfPurchaseOrders
+	})
+
+	if (mfPurchases.data && mfPurchases.data.length) {
+		
+		mfPurchases.data.map(async (order: any) => {
+			let fundId = fundMap.get(order?.scheme)
+			await FinalizeLocalOrderRecords(order, { bundleId, uniqueBundleOrderId, fundInternalId: fundId, investorInternalId: investor._id })
+		})
+	}
+}
 
 export { TransformRawBundledMutualFundsData, TransformIndividualMutualFundData, getLumpsumObject, getSipData, getWithdrawalObject }

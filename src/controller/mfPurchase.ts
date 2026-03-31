@@ -2,10 +2,10 @@ import express from "express";
 import HttpStatus from "http-status";
 import constantsFP from "../constants/fintech-primitives";
 import { logger } from "../utils/logger";
-import { createMFOrder, getMFOrder, updateMFOrder } from "../utils/purchases/mfpurchases";
+import { createMFOrder, generateUniqueBundleOrderId, getMFOrder, updateMFOrder } from "../utils/purchases/mfpurchases";
 import { createOrder, updateOrderById, getOrderById } from "../models/transactionmasters/ordermaster";
 import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId, getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
-import { getFundByISIN } from "../models/mutualfundsmaster";
+import { getFundByISIN, getFundByBundleId } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_STATUS } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
@@ -20,7 +20,8 @@ import { getOnePhoneNumberMasterByInvestorProfileId } from "../models/investorma
 import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailmaster";
 import { getBankAccountByMasterId } from "../models/investormasters/bankaccountmaster";
 import { addMinutesWithOptions } from "date-fns/fp";
-import { CreateLumpsumOrder } from "../logic/mutualfunds";
+import { InitiateMFLumpsumPurchase, FinalizeLocalOrderRecords, ProcessBatchLumpsumOrder } from "../logic/mutualfunds";
+
 
 const CreateLumpsumPurchase = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
@@ -32,12 +33,50 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
             return;
         }
 
-        let lumpsumOrder = await CreateLumpsumOrder({ investorId, isin, amount, ipAddress: ip_address || "" })                                                                                                                       
+        let lumpsumOrder = await InitiateMFLumpsumPurchase({ investorId, isin, amount, ipAddress: ip_address || "" })                                                                                                                       
 
-        return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: lumpsumOrder.orderId, transactionId: lumpsumOrder.transactionId });
+        let localOrder = {} as any
+        if (lumpsumOrder) {
+            localOrder = await FinalizeLocalOrderRecords(lumpsumOrder.apiResponse, { fundInternalId: lumpsumOrder.fundId, investorInternalId: investorId })
+        }
+        return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: localOrder?.orderId, transactionId: localOrder?.transactionId });
 
     } catch (error: any) {
         logger.error('CreateLumpsumPurchase error', error);
+        next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
+
+const CreateBatchLumpsumOrder = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const { investorId, bundleId, totalAmount } = req.body
+    const ip_address = req.headers.client_ip as string;
+
+    try {
+
+        let bundle = await getFundByBundleId(bundleId)
+        let uniqueBundleOrderId = generateUniqueBundleOrderId()
+
+        if (bundle?.bundleConstituents && bundle.bundleConstituents.length) {
+
+            let orders = [] as any;
+
+            let investmentAmount = parseInt(totalAmount)
+
+            bundle.bundleConstituents.map((val: any) => {
+                orders.push({
+                    isin: val?.fundId?.isin,
+                    amount: investmentAmount * (val.percentage / 100)
+                })
+            })
+
+            await ProcessBatchLumpsumOrder(orders, { ip_address, investorId, bundleId, uniqueBundleOrderId })
+ 
+            return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, uniqueBundleOrderId, bundleId });
+        }
+
+        next(new AppError('Bundle Not Found', HttpStatus.BAD_REQUEST));
+    } catch (err: any) {
+        logger.error('CreateBatchLumpsumPurchase error', err);
         next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
     }
 }
@@ -297,4 +336,4 @@ const RetryLumpsumPurchase = async (req: express.Request, res: express.Response,
     }
 };
 
-export { CreateLumpsumPurchase, CreatePayment, GetOrderReviewStatus, OrderConsentUpdation, CompleteLumpsumOrder, RetryLumpsumPurchase, GetOrderStatus };
+export { CreateLumpsumPurchase, CreatePayment, GetOrderReviewStatus, CreateBatchLumpsumOrder, OrderConsentUpdation, CompleteLumpsumOrder, RetryLumpsumPurchase, GetOrderStatus };

@@ -91,6 +91,18 @@ ThresholdsSchema.plugin(globalDecimalTransformer);
 const mutualFundMasterModal = mongoose.model(constants.RELATIONAL_DB_NAMES.FUNDS, MutualFundMasterSchema);
 export default mutualFundMasterModal;
 
+export async function getFundByBundleId(bundleId: string) {
+   return await mutualFundMasterModal.findOne({ package: FUND_PACKAGE.BUNDLE, bundleId, isActive: true })
+    .populate({
+      path: "bundleConstituents.fundId",
+      select: "-_id -__v -createdAt -updatedAt -fundName ",
+      populate: {
+        path: "amcId",
+        select: "name code image -_id"
+      }
+    })
+    .select('-__v -createdAt -updatedAt').lean();
+}
 
 export async function getIndividualMutualFunds() {
   const funds = await mutualFundMasterModal.find({ package: FUND_PACKAGE.INDIVIDUAL, isActive: true }).populate('amcId', 'name code image -_id').select('-__v -createdAt -updatedAt').lean();
@@ -117,6 +129,11 @@ export async function getFundByISIN(isin: string) {
   if (!isin) return null;
   const iso = isin.toUpperCase();
   const fund = await mutualFundMasterModal.findOne({ isin: iso }).select('-__v -createdAt -updatedAt').lean();
+  return fund;
+}
+
+export async function getIndividualFunds() {
+  const fund = await mutualFundMasterModal.find({ package: FUND_PACKAGE.INDIVIDUAL }).select('-__v -createdAt -updatedAt').lean();
   return fund;
 }
 

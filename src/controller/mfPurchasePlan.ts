@@ -5,7 +5,7 @@ import { logger } from "../utils/logger";
 import { AppError } from "../utils/error-handler";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
-import { createPurchasePlanSIP, updatePurchasePlanSIP } from "../utils/purchases/mfpurchases";
+import { createBatchPurchasePlanSIP, updatePurchasePlanSIP } from "../utils/purchases/mfpurchases";
 import { createOrder, updateOrderById, getSIPPlanOrdersForInvestor, getSIPOrdersForPlans, getOrderById } from "../models/transactionmasters/ordermaster";
 import { ORDER_TYPE, PAYMENT_METHODS, TRANSACTION_PLAN_STATUS } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
@@ -17,7 +17,8 @@ import { getMandateById } from "../models/transactionmasters/mandatemaster";
 import fintechPrimitives from "../constants/fintech-primitives";
 import { getOnePhoneNumberMasterByInvestorProfileId } from "../models/investormasters/phonenumbermaster";
 import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailmaster";
-
+import { InitiateSIPPurchase, FinalizeLocalSIPRecords, ProcessBatchSIPOrder } from "../logic/purchase-plan";
+ 
 const CreateSIP = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
         const { investorId, isin, amount, mandateId, frequency, startDate, totalInstallments } = req.body;
@@ -26,66 +27,48 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
             return;
         }
 
-        const ip_address = req.headers.client_ip;
+        const ip_address = req.headers.client_ip as string;
 
-        console.log("IP Address from headers:", ip_address);
+        let sipOrder = await InitiateSIPPurchase({
+            amount, frequency, investorId, isin, mandateId, totalInstallments, ipAddress: ip_address
+        })
 
-        // Fetch local records
-        const investor = await getProfileById(investorId);
-        const fund = await getFundByISIN(isin);
-        const mandate = await getMandateById(mandateId);
-        if (!investor) return next(new AppError('Investor profile not found', HttpStatus.NOT_FOUND));
-        if (!fund) return next(new AppError('Fund not found', HttpStatus.NOT_FOUND));
+        let localSIPOrder = {} as any;
 
-        // Create local order
-        const orderObj: any = {
-            investorId: investor._id,
-            orderType: ORDER_TYPE.SIP,
-            totalAmount: amount,
-            transactionPlanStatus: TRANSACTION_PLAN_STATUS.CREATED,
-            sipDetails: {
-                frequency,
-                startDate,
-                totalInstallments,
-                filledInstallments: 0,
-                mandateId
-            },
-            items: [{ fundId: fund._id, amount: amount }]
-        };
-        const newOrder = await createOrder(orderObj);
-        logger.info('Created local SIP order', { orderId: String(newOrder._id), investorId: String(investor._id), amount })
-
-        let investmentAccount = await getInvestmentAccountByInvestorProfile(String(investor?._id || ''));
-        const payload: any = {
-            mf_investment_account: investmentAccount?.investaccountMasterId || "",
-            scheme: fund.isin,
-            amount: amount,
-            frequency,
-            systematic: true,
-            number_of_installments: totalInstallments,
-            installment_day: frequency === SIP_FREQUENCY.DAILY ? null : 1,
-            auto_generate_installments: true,
-            user_ip: ip_address,
-            payment_method: PAYMENT_METHODS.MANDATE.toLowerCase(),
-            payment_source: mandate?.mandateOldReferenceId
-        };
-
-        logger.info('Calling Fintech Primitives create SIP order', { endpoint: constantsFP.ENDPOINTS.CREATE_PATCH_PURCHASE_PLAN_SIP, payload });
-        try {
-            const respData = await createPurchasePlanSIP(payload);
-            logger.info('Fintech Primitives SIP order response', respData);
-            await updateOrderById(String(newOrder._id), { transactionPlanStatus: respData?.state, mfPurchasePlanReferenceId: respData?.id });
-            return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: newOrder._id });
-        } catch (err: any) {
-            logger.error('Fintech Primitives SIP order call failed', err.response?.data || err.message || err);
-            await updateOrderById(String(newOrder._id), { transactionPlanStatus: TRANSACTION_PLAN_STATUS.FAILED });
-            next(new AppError('Failed to place SIP order with third party', HttpStatus.BAD_GATEWAY));
+        if (sipOrder) {
+           localSIPOrder = FinalizeLocalSIPRecords(sipOrder.apiResponse, {
+                investorInternalId: sipOrder.mandateId,
+                fundInternalId: sipOrder.fundInternalId, 
+                mandateId, 
+                frequency, 
+                totalInstallments
+           })
         }
+
+       return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: localSIPOrder?.orderId });
+
     } catch (error: any) {
         logger.error('BuySIP error', error);
         next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
     }
 };
+
+const CreateBatchSIP = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const { investorId, orders, mandateId } = req.body
+    const ip_address = req.headers.client_ip as string;
+
+    try {
+       
+        await ProcessBatchSIPOrder(orders, { mandateId, investorId, ip_address  })
+ 
+        return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS });
+
+        
+    } catch (err: any) {
+        logger.error('CreateBatchLumpsumPurchase error', err);
+        next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
 
 const PurchasePlanConsentUpdation = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
@@ -151,4 +134,4 @@ const GetSIPForInvestors = async (req: express.Request, res: express.Response, n
 };
 
 
-export { CreateSIP, GetSIPForInvestors, PurchasePlanConsentUpdation };
+export { CreateSIP, GetSIPForInvestors, PurchasePlanConsentUpdation, CreateBatchSIP };

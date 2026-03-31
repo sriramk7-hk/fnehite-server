@@ -12,6 +12,7 @@ const OrderSchema = new mongoose.Schema({
     investorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE },
     orderType: { type: String, enum: Object.values(ORDER_TYPE) },
     bundleId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, default: null },
+    uniqueBundleOrderId: { type: String },
     totalAmount: { type: mongoose.Schema.Types.Decimal128 },
     status: { type: String, enum: Object.values(ORDER_STATUS) },
     transactionPlanStatus: { type: String, enum: Object.values(TRANSACTION_PLAN_STATUS) },

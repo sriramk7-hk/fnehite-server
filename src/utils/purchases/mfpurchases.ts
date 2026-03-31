@@ -1,6 +1,17 @@
 import { FintechPrimitivesServiceClient } from "../axios";
 import fintechPrimitives from "../../constants/fintech-primitives";
 import { logger } from "../logger";
+import { customAlphabet } from 'nanoid';
+
+async function generateUniqueBundleOrderId() {
+	const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+	const nanoid = customAlphabet(alphabet, 12);
+	
+	const id = nanoid();
+	
+	const parts = id.match(/.{1,4}/g);
+	return `BUNDLE-ORD-${parts?.join('-')}`;
+}
 
 async function createMFOrder(payload: any) {
 	try {
@@ -11,6 +22,17 @@ async function createMFOrder(payload: any) {
 	} catch (error: any) {
 		logger.error("Error creating MF Order:", error.response?.data || error.message || error);
         throw new Error("Failed to MF Order");
+	}
+}
+
+async function createBatchMFOrder(payload: any) {
+	try {
+		const resp = await FintechPrimitivesServiceClient.post(fintechPrimitives.ENDPOINTS.CREATE_BATCH_MF_ORDER as string, payload);
+		logger.info('Fintech Primitives MF batch create response', resp.data);
+		return resp.data;
+	} catch (error: any) {
+		logger.error("Error creating batch MF Order:", error.response?.data || error.message || error);
+        throw new Error("Failed to MF batch Order");
 	}
 }
 
@@ -75,6 +97,17 @@ async function createPurchasePlanSIP(payload: any) {
 	}
 }
 
+async function createBatchPurchasePlanSIP(payload: any) {
+	try {
+		const resp = await FintechPrimitivesServiceClient.post(fintechPrimitives.ENDPOINTS.CREATE_BATCH_PATCH_PURCHASE_PLAN_SIP as string, payload);
+		logger.info('Fintech Primitives Purchase Plan SIP response', resp.data);
+		return resp.data;
+	} catch (error: any) {
+		logger.error("Error creating Purchase Plan SIP:", error.response?.data || error.message || error);
+        throw new Error("Failed to create Purchase Plan SIP");
+	}
+}
+
 async function updatePurchasePlanSIP(payload: any) {
 	try {
 		logger.info('Calling Fintech Primitives update Purchase Plan SIP', { endpoint: fintechPrimitives.ENDPOINTS.CREATE_PATCH_PURCHASE_PLAN_SIP, payload });
@@ -99,4 +132,4 @@ async function generateSIPInstallment(payload: any) {
 	}
 }
 
-export { createMFOrder, getMFOrder, updatePurchasePlanSIP, updateMFOrder, createMFRedemption, updateMFRedemption, createPurchasePlanSIP, generateSIPInstallment }
+export { createMFOrder, getMFOrder, createBatchMFOrder, generateUniqueBundleOrderId, updatePurchasePlanSIP, updateMFOrder, createBatchPurchasePlanSIP, createMFRedemption, updateMFRedemption, createPurchasePlanSIP, generateSIPInstallment }

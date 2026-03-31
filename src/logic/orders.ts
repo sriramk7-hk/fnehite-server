@@ -176,65 +176,71 @@ export const TransformSIPOrders = (plans: any, orders: any, transactions: any) =
 }
 
 export const GenerateSIPInstallment = async (order: any) => {
-    console.log(`Processing SIP Order ID: ${order._id}, Investor ID: ${order.investorId}, Current Installments Filled: ${order.sipDetails.filledInstallments}/${order.sipDetails.totalInstallments}`);
-    let calculatedNextInstallmentDate = getNextInstallmentDate(
-        order.sipDetails.filledInstallments === 0 ? new Date() : order.sipDetails.lastInstallmentDate, 
-        order.sipDetails.frequency, order.sipDetails.installmentDay);
-    
-    let nextInstallmentDateFromDB = format(order.sipDetails.nextInstallmentDate, 'yyyy-MM-dd');
-    console.log(`Calculated next installment date for Order ID: ${order._id} is ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')}`);
-    if (isAfter(nextInstallmentDateFromDB, format(new Date(), 'yyyy-MM-dd'))) {
-        logger.warn(`Next installment date ${nextInstallmentDateFromDB} is in the future for order ID: ${order._id}. Skipping installment generation.`);
-        return;
 
-    }
+    try {
+        console.log(`Proc essing SIP Order ID: ${order._id}, Investor ID: ${order.investorId}, Current Installments Filled: ${order.sipDetails.filledInstallments}/${order.sipDetails.totalInstallments}`);
+        let calculatedNextInstallmentDate = getNextInstallmentDate(
+            order.sipDetails.filledInstallments === 0 ? new Date() : order.sipDetails.lastInstallmentDate, 
+            order.sipDetails.frequency, order.sipDetails.installmentDay);
+        
+        let nextInstallmentDateFromDB = format(order.sipDetails.nextInstallmentDate, 'yyyy-MM-dd');
+        console.log(`Calculated next installment date for Order ID: ${order._id} is ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')}`);
+        if (isAfter(nextInstallmentDateFromDB, format(new Date(), 'yyyy-MM-dd'))) {
+            logger.warn(`Next installment date ${nextInstallmentDateFromDB} is in the future for order ID: ${order._id}. Skipping installment generation.`);
+            return;
 
-    if (isEqual(nextInstallmentDateFromDB, format(new Date(), 'yyyy-MM-dd'))) {
-        let isAllInstallmentsFilled = order.sipDetails.filledInstallments + 1 >= order.sipDetails.totalInstallments;
+        }
 
-        let installment = await generateSIPInstallment({
-            plan: order?.mfPurchasePlanReferenceId
-        })
+        if (isEqual(nextInstallmentDateFromDB, format(new Date(), 'yyyy-MM-dd'))) {
+            let isAllInstallmentsFilled = order.sipDetails.filledInstallments + 1 >= order.sipDetails.totalInstallments;
 
-        logger.info("Generated Installment", installment)
-
-        if (installment && installment?.id) {
-            await updateOrderById(order._id, { 
-                "sipDetails.lastInstallmentDate": order.sipDetails.nextInstallmentDate,
-                "sipDetails.nextInstallmentDate": calculatedNextInstallmentDate,
-                "sipDetails.filledInstallments": order.sipDetails.filledInstallments + 1,
-                "sipDetails.isActive": isAllInstallmentsFilled ? false : true,
-                transactionPlanStatus: isAllInstallmentsFilled ? TRANSACTION_PLAN_STATUS.COMPLETED : TRANSACTION_PLAN_STATUS.ACTIVE
-            });
-
-            let subOrder = await createOrder({
-                investorId: order.investorId,
-                orderType: ORDER_TYPE.LUMPSUM,
-                totalAmount: installment?.amount,
-                isSIPPlanOrder: true,
-                sipPlanOrderId: order._id,
-                status: installment?.state,
-                items: order?.items
+            let installment = await generateSIPInstallment({
+                plan: order?.mfPurchasePlanReferenceId
             })
 
-            if (subOrder) {
-                await createTransaction({
-                    orderId: subOrder._id,
-                    investorId: subOrder.investorId,
-                    fundId: subOrder.items?.[0]?.fundId,
-                    amount: subOrder.items?.[0]?.amount,
-                    transactionType: TRANSACTION_TYPE.BUY,
-                    status: TRANSACTION_STATUS.PENDING,
-                    mfPurchaseReferenceId: installment?.id,
-                    mfPurchaseOldReferenceId: installment?.old_id,
+            logger.info("Generated Installment", installment)
+
+            if (installment && installment?.id) {
+                await updateOrderById(order._id, { 
+                    "sipDetails.lastInstallmentDate": order.sipDetails.nextInstallmentDate,
+                    "sipDetails.nextInstallmentDate": calculatedNextInstallmentDate,
+                    "sipDetails.filledInstallments": order.sipDetails.filledInstallments + 1,
+                    "sipDetails.isActive": isAllInstallmentsFilled ? false : true,
+                    transactionPlanStatus: isAllInstallmentsFilled ? TRANSACTION_PLAN_STATUS.COMPLETED : TRANSACTION_PLAN_STATUS.ACTIVE
+                });
+
+                let subOrder = await createOrder({
+                    investorId: order.investorId,
+                    orderType: ORDER_TYPE.LUMPSUM,
+                    totalAmount: installment?.amount,
+                    isSIPPlanOrder: true,
+                    sipPlanOrderId: order._id,
+                    status: installment?.state,
+                    items: order?.items
                 })
+
+                if (subOrder) {
+                    await createTransaction({
+                        orderId: subOrder._id,
+                        investorId: subOrder.investorId,
+                        fundId: subOrder.items?.[0]?.fundId,
+                        amount: subOrder.items?.[0]?.amount,
+                        transactionType: TRANSACTION_TYPE.BUY,
+                        status: TRANSACTION_STATUS.PENDING,
+                        mfPurchaseReferenceId: installment?.id,
+                        mfPurchaseOldReferenceId: installment?.old_id,
+                    })
+                }
             }
+            
+        } else {
+            logger.warn(`Calculated next installment date ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')} does not match today's date for order ID: ${order._id}. Skipping installment generation.`);
+            return;
         }
-        
-    } else {
-        logger.warn(`Calculated next installment date ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')} does not match today's date for order ID: ${order._id}. Skipping installment generation.`);
-        return;
+    } catch (err: any) {
+
     }
+    
 }
 
 export const TransformPendingOrders = (orders: any, transactions: any) => {

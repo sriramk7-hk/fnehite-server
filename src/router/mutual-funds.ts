@@ -3,9 +3,9 @@ import { CatchAsync } from "../utils/error-handler"
 import { GetIndividualMutualFunds, GetBundleMutualFunds } from "../controller/mutualfunds"
 import { 
     CreatePayment, GetOrderReviewStatus, OrderConsentUpdation, 
-    CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, GetOrderStatus
+    CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, GetOrderStatus, CreateBatchLumpsumOrder
 } from "../controller/mfPurchase"
-import { CreateSIP, GetSIPForInvestors, PurchasePlanConsentUpdation } from "../controller/mfPurchasePlan"
+import { CreateSIP, GetSIPForInvestors, CreateBatchSIP, PurchasePlanConsentUpdation } from "../controller/mfPurchasePlan"
 import { CreateRedemption, CompleteRedemption } from "../controller/mfRedemption"
 import { cacheMiddleware } from "../middleware/redis"
 import constants from "../constants"
@@ -21,9 +21,11 @@ const WITH_TOKEN = (router: express.Router) => {
     router.get("/fetch/order/status/:orderId", CatchAsync(GetOrderStatus))
 
     router.post("/purchase/lumpsum", CheckInvestorReadiness, CatchAsync(CreateLumpsumPurchase))
+    router.post("/batch/purchase/lumpsum", CheckInvestorReadiness, CatchAsync(CreateBatchLumpsumOrder))
     router.post("/purchase/complete", CatchAsync(CompleteLumpsumOrder))
     router.post("/purchase/retry", CatchAsync(RetryLumpsumPurchase))
     router.post("/purchase/sip", CheckInvestorReadiness, CatchAsync(CreateSIP))
+    router.post("/batch/purchase/sip", CheckInvestorReadiness, CatchAsync(CreateBatchSIP))
     router.post("/redemption/create", CheckInvestorReadiness, CatchAsync(CreateRedemption))
     router.post("/redemption/complete", CatchAsync(CompleteRedemption))
     router.post("/purchase/payment", CatchAsync(CreatePayment))

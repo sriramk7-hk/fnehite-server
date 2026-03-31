@@ -19,7 +19,7 @@ const POA_SANDBOX_URL = "https://api.sandbox.cybrilla.com"
 const BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? SANDBOX_URL : PRODUCTION_URL
 const POA_BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? POA_SANDBOX_URL : ""
 
-const DOMAIN = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? "https://beaa-183-82-206-204.ngrok-free.app" : ""
+const DOMAIN = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? "https://regretable-raina-undetectably.ngrok-free.dev" : ""
 
 const REDIS_CACHE_KEYS = {
 	TOKEN_OBJ_KEY: "fintech-primitives-third-party-token-obj",
@@ -46,10 +46,12 @@ const ENDPOINTS = {
 	GET_FUND_INFORMATION_V1: (isin: string) => `/api/oms/fund_schemes/${isin}`,
 	CREATE_PATCH_MF_ORDER: `/${ENDPOINT_VERSION}/mf_purchases`,
 	GET_MF_ORDER: (id: string) => `/${ENDPOINT_VERSION}/mf_purchases/${id}`,
+	CREATE_BATCH_MF_ORDER: `${ENDPOINT_VERSION}/mf_purchases/batch`,
 
 	CREATE_PATCH_REDEMPTION_ORDER: `/${ENDPOINT_VERSION}/mf_redemptions`,
 
 	CREATE_PATCH_PURCHASE_PLAN_SIP: `/${ENDPOINT_VERSION}/mf_purchase_plans`,
+	CREATE_BATCH_PATCH_PURCHASE_PLAN_SIP: `/${ENDPOINT_VERSION}/mf_purchase_plans/batch`,
 	GET_PURCHASE_PLAN_SIP: (id: string) => `/${ENDPOINT_VERSION}/mf_purchase_plans/${id}`,
 	GENERATE_SIP_INSTALLMENT: `${ENDPOINT_VERSION}/mf_purchases`,
 
