@@ -14,9 +14,9 @@ const GoalMasterSchema = new mongoose.Schema({
     targetAmount: { type: Number, required: true },
     currentAmount: { type: Number, default: 0 },
     targetDate: { type: Date, required: true },
+    startDate: { type: Date },
     completionDate: { type: Date },
     cancelledDate: { type: Date },
-
 }, { timestamps: true })
 
 const goalMasterModel = mongoose.model(constants.RELATIONAL_DB_NAMES.GOALS, GoalMasterSchema);
@@ -39,4 +39,14 @@ export const getGoalsByInvestorId = async (investorId: string) => {
 export const getOrdersForGoal = async (goalId: string) => {
     const orders = await getOrdersByGoalIds([goalId]);
     return orders;
+}
+
+export const increaseGoalCurrentAmount = async (goalId: string, amount: number) => {
+    const goalIdObj = DB.getObjectId(goalId);
+    return await goalMasterModel.findOneAndUpdate({ _id: goalIdObj }, { $inc: { currentAmount: amount } }, { new: true });
+}
+
+export const decreaseGoalCurrentAmount = async (goalId: string, amount: number) => {
+    const goalIdObj = DB.getObjectId(goalId);
+    return await goalMasterModel.findOneAndUpdate({ _id: goalIdObj }, { $inc: { currentAmount: -amount } }, { new: true });
 }

@@ -149,8 +149,6 @@ export const TransformSIPOrders = (plans: any, orders: any, transactions: any) =
 
         let order = orders.find((od: any) => String(od.sipPlanOrderId) === String(plan._id))
         let transactionForOrder = transactions.filter((tx: any) => String(tx.orderId) === String(order?._id))
-
-        console.log("SIP", order, transactions, transactionForOrder)
         return {
             id: plan?._id,
             isActive: plan?.sipDetails.isActive ? true : false,
@@ -180,9 +178,9 @@ export const GenerateSIPInstallment = async (order: any) => {
     try {
         console.log(`Proc essing SIP Order ID: ${order._id}, Investor ID: ${order.investorId}, Current Installments Filled: ${order.sipDetails.filledInstallments}/${order.sipDetails.totalInstallments}`);
         let calculatedNextInstallmentDate = getNextInstallmentDate(
-            order.sipDetails.filledInstallments === 0 ? new Date() : order.sipDetails.lastInstallmentDate, 
+            order.sipDetails.filledInstallments === 0 ? new Date() : order.sipDetails.lastInstallmentDate,
             order.sipDetails.frequency, order.sipDetails.installmentDay);
-        
+
         let nextInstallmentDateFromDB = format(order.sipDetails.nextInstallmentDate, 'yyyy-MM-dd');
         console.log(`Calculated next installment date for Order ID: ${order._id} is ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')}`);
         if (isAfter(nextInstallmentDateFromDB, format(new Date(), 'yyyy-MM-dd'))) {
@@ -201,7 +199,7 @@ export const GenerateSIPInstallment = async (order: any) => {
             logger.info("Generated Installment", installment)
 
             if (installment && installment?.id) {
-                await updateOrderById(order._id, { 
+                await updateOrderById(order._id, {
                     "sipDetails.lastInstallmentDate": order.sipDetails.nextInstallmentDate,
                     "sipDetails.nextInstallmentDate": calculatedNextInstallmentDate,
                     "sipDetails.filledInstallments": order.sipDetails.filledInstallments + 1,
@@ -232,7 +230,7 @@ export const GenerateSIPInstallment = async (order: any) => {
                     })
                 }
             }
-            
+
         } else {
             logger.warn(`Calculated next installment date ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')} does not match today's date for order ID: ${order._id}. Skipping installment generation.`);
             return;
@@ -240,33 +238,72 @@ export const GenerateSIPInstallment = async (order: any) => {
     } catch (err: any) {
 
     }
-    
+
 }
 
 export const TransformPendingOrders = (orders: any, transactions: any) => {
 
     let processedOrders: any = []
+    let bundlesMap = new Map();
+
     orders.map((order: any) => {
 
         let item = order?.items?.[0] || {}
         let transactionForOrder = transactions.find((tx: any) => String(tx.orderId) === String(order._id))
 
         if (transactionForOrder && transactionForOrder.transactionType === TRANSACTION_TYPE.BUY) {
-            processedOrders.push({
-                orderId: order?._id,
-                transactionId: transactionForOrder?._id || "",
-                fundName: item?.fundId?.fundName,
-                fundId: item?.fundId?._id,
-                amount: parseFloat(item?.amount),
-                statusText: ORDER_STATUS_TEXT[order.status] || order.status,
-                isPending: order.status === ORDER_STATUS.PENDING,
-                isFailed: order.status === ORDER_STATUS.FAILED,
-                isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,
-                investmentType: order.orderType,
-                date: order?.placedAt
-            })
+
+            if (order.uniqueBundleOrderId) {
+                const fundData = {
+                    fundName: item?.fundId?.fundName || item?.fundId?.schemeName || "Unknown Fund",
+                    status: ORDER_STATUS_TEXT[order.status] || order.status,
+                    amount: parseFloat(String(order.totalAmount || 0))
+                };
+
+                if (bundlesMap.has(order.uniqueBundleOrderId)) {
+                    let existing = bundlesMap.get(order.uniqueBundleOrderId);
+                    existing.amount += parseFloat(String(order.totalAmount || 0));
+                    existing.orders.push(fundData);
+                } else {
+                    bundlesMap.set(order.uniqueBundleOrderId, {
+                        isBundleOrder: true,
+                        orderId: order.uniqueBundleOrderId,
+                        transactionId: null,
+                        fundName: order.bundleId?.schemeName || "Bundle Purchase",
+                        fundId: order.bundleId?._id || order.bundleId,
+                        amount: parseFloat(String(order.totalAmount || 0)),
+                        statusText: ORDER_STATUS_TEXT[order.status] || order.status,
+                        isPending: order.status === ORDER_STATUS.PENDING,
+                        isFailed: order.status === ORDER_STATUS.FAILED,
+                        isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,
+                        investmentType: order.orderType,
+                        date: order?.placedAt,
+                        orders: [fundData]
+                    });
+                }
+            } else {
+                processedOrders.push({
+                    orderId: order?._id,
+                    transactionId: transactionForOrder?._id || "",
+                    fundName: item?.fundId?.fundName || item?.fundId?.schemeName,
+                    fundId: item?.fundId?._id,
+                    amount: parseFloat(String(item?.amount || order.totalAmount)),
+                    statusText: ORDER_STATUS_TEXT[order.status] || order.status,
+                    isPending: order.status === ORDER_STATUS.PENDING,
+                    isFailed: order.status === ORDER_STATUS.FAILED,
+                    isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,
+                    investmentType: order.orderType,
+                    date: order?.placedAt
+                })
+            }
         }
     })
+
+    for (let bundleOrder of bundlesMap.values()) {
+        processedOrders.push(bundleOrder);
+    }
+
+    processedOrders.sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     return processedOrders;
 }

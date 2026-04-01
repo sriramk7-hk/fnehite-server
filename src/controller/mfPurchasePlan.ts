@@ -18,7 +18,7 @@ import fintechPrimitives from "../constants/fintech-primitives";
 import { getOnePhoneNumberMasterByInvestorProfileId } from "../models/investormasters/phonenumbermaster";
 import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailmaster";
 import { InitiateSIPPurchase, FinalizeLocalSIPRecords, ProcessBatchSIPOrder } from "../logic/purchase-plan";
- 
+
 const CreateSIP = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
         const { investorId, isin, amount, mandateId, frequency, startDate, totalInstallments } = req.body;
@@ -36,16 +36,16 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
         let localSIPOrder = {} as any;
 
         if (sipOrder) {
-           localSIPOrder = FinalizeLocalSIPRecords(sipOrder.apiResponse, {
-                investorInternalId: sipOrder.mandateId,
-                fundInternalId: sipOrder.fundInternalId, 
-                mandateId, 
-                frequency, 
+            localSIPOrder = FinalizeLocalSIPRecords(sipOrder.apiResponse, {
+                investorInternalId: sipOrder.investorInternalId,
+                fundInternalId: sipOrder.fundInternalId,
+                mandateId,
+                frequency,
                 totalInstallments
-           })
+            })
         }
 
-       return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: localSIPOrder?.orderId });
+        return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: localSIPOrder?.orderId });
 
     } catch (error: any) {
         logger.error('BuySIP error', error);
@@ -58,12 +58,12 @@ const CreateBatchSIP = async (req: express.Request, res: express.Response, next:
     const ip_address = req.headers.client_ip as string;
 
     try {
-       
-        await ProcessBatchSIPOrder(orders, { mandateId, investorId, ip_address  })
- 
+
+        await ProcessBatchSIPOrder(orders, { mandateId, investorId, ip_address })
+
         return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS });
 
-        
+
     } catch (err: any) {
         logger.error('CreateBatchLumpsumPurchase error', err);
         next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
@@ -92,7 +92,7 @@ const PurchasePlanConsentUpdation = async (req: express.Request, res: express.Re
         let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(String(order.investorId));
         let emailMaster = await getOneEmailMasterByInvestorId(String(order.investorId));
 
-        await updatePurchasePlanSIP({ 
+        await updatePurchasePlanSIP({
             id: order?.mfPurchasePlanReferenceId,
             state: TRANSACTION_PLAN_STATUS.CONFIRMED,
             consent: {
@@ -115,12 +115,12 @@ const PurchasePlanConsentUpdation = async (req: express.Request, res: express.Re
 const GetSIPForInvestors = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
         const { investorId }: { investorId: string } = req.params as any;
-        
+
         let sipPlans = await getSIPPlanOrdersForInvestor(investorId);
 
         let sipOrders = await getSIPOrdersForPlans(sipPlans.map((plan: any) => String(plan._id)))
 
-        console.log("SIP Orders", sipOrders)
+        console.log("SIP Orders", sipPlans)
         let transactionsBasedOnOrders = await getTransactionsByOrderIds(sipOrders.map((order: any) => String(order._id)));
 
         let transformedOrders = TransformSIPOrders(sipPlans, sipOrders, transactionsBasedOnOrders);

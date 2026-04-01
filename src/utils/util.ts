@@ -10,7 +10,7 @@ import { RegisterWebhooks } from "../scripts/init-webhooks"
 
 async function InitializeServer() {
 	try {
-		
+
 		// await AddPreloadedAMCs()
 		// await AddPreloadedIndividualMutualFunds()
 		// await AddPreloadedBundleMutualFunds()
@@ -18,7 +18,7 @@ async function InitializeServer() {
 
 		// await RegisterWebhooks()
 
-		// StartWorker();
+		StartWorker();
 
 		// let res = await FintechPrimitivesServiceClient.post('/api/pg/mandates', {
 		// 	"mandate_type": "E_MANDATE",
@@ -60,13 +60,7 @@ async function InitializeServer() {
 		// "pan": "LLJPK3751M"
 		// })
 
-		// let res = await FintechPrimitivesServiceClient.patch('/v2/mf_investment_accounts/', {
-		// 	"id": "mfia_536705f3ab5b421f97b1f76e7182c952",
-		// 	folio_defaults: {
-		// 		"nominee1": "relp_eb2da4019f5245e695b07b2c0308545",
-		// 		"nominee1_allocation_percentage": 100,
-		// 	}
-		// })
+		// let res = await FintechPrimitivesServiceClient.get('/api/pg/payments')
 
 		// let res = await FintechPrimitivesServiceClient.post('/api/pg/payments/netbanking', {
 		// 	"amc_order_ids": [12],
@@ -79,7 +73,7 @@ async function InitializeServer() {
 		// 	id: 27,
 		// 	token_url: 'https://finhite.s.finprim.com/api/pg/payments/netbanking/ondc?txnId=84ce7595-e43b-4968-92c3-a17c933ddc41'
 		// }
-		 
+
 		// let res = await FintechPrimitivesServiceClient.patch('/v2/mf_redemptions', {
 		// 	"id": "mfr_7db6e3f861d1424bacd3fac2c2eb1b3d",
 		// 	"state": "confirmed",
@@ -92,7 +86,7 @@ async function InitializeServer() {
 
 
 		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchase_plans')
-		// console.log("Response Data", res.data?.data?.splice(0, 3))
+		// console.log("Response Data", res.data)
 
 	} catch (error: any) {
 		if (error.response) {
@@ -128,39 +122,39 @@ function isMinor(dateOfBirth: Date | string): boolean {
 }
 
 const getClientIpFromRequest = (req: express.Request): string | undefined => {
-  const headers = req.headers;
+	const headers = req.headers;
 
-  let ip: string | string[] | undefined = 
-    headers['x-forwarded-for'] || 
-    headers['x-real-ip'] || 
-    headers['cf-connecting-ip'] ||
-    req.socket?.remoteAddress;
+	let ip: string | string[] | undefined =
+		headers['x-forwarded-for'] ||
+		headers['x-real-ip'] ||
+		headers['cf-connecting-ip'] ||
+		req.socket?.remoteAddress;
 
-  if (!ip && 'connection' in req) {
-    ip = (req as any).connection?.remoteAddress;
-  }
+	if (!ip && 'connection' in req) {
+		ip = (req as any).connection?.remoteAddress;
+	}
 
-  if (Array.isArray(ip)) {
-    ip = ip[0];
-  }
+	if (Array.isArray(ip)) {
+		ip = ip[0];
+	}
 
-  if (!ip) return undefined;
+	if (!ip) return undefined;
 
-  if (typeof ip === 'string' && ip.startsWith('::ffff:')) {
-    ip = ip.replace('::ffff:', '');
-  }
+	if (typeof ip === 'string' && ip.startsWith('::ffff:')) {
+		ip = ip.replace('::ffff:', '');
+	}
 
-  return ip;
+	return ip;
 };
 
 export const generateClientId = (): string => {
-  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const nanoid = customAlphabet(alphabet, 12);
-  
-  const id = nanoid();
-  
-  const parts = id.match(/.{1,4}/g);
-  return `FIN-${parts?.join('-')}`;
+	const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+	const nanoid = customAlphabet(alphabet, 12);
+
+	const id = nanoid();
+
+	const parts = id.match(/.{1,4}/g);
+	return `FIN-${parts?.join('-')}`;
 };
 
 export { InitializeServer, formatISODate, isMinor, getClientIpFromRequest, }

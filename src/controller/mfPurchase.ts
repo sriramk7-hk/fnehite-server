@@ -2,16 +2,17 @@ import express from "express";
 import HttpStatus from "http-status";
 import constantsFP from "../constants/fintech-primitives";
 import { logger } from "../utils/logger";
-import { createMFOrder, generateUniqueBundleOrderId, getMFOrder, updateMFOrder } from "../utils/purchases/mfpurchases";
-import { createOrder, updateOrderById, getOrderById } from "../models/transactionmasters/ordermaster";
+import { createMFOrder, generateUniqueBundleOrderId, getMFOrder, updateMFOrder, updateBatchMFOrder } from "../utils/purchases/mfpurchases";
+import { createOrder, updateOrderById, getOrderById, getOrdersByUniqueBundleOrderId, updateOrdersByIds } from "../models/transactionmasters/ordermaster";
 import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId, getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN, getFundByBundleId } from "../models/mutualfundsmaster";
+import { BUNDLE_ORDER_ID_PREFIX } from "../constants/funds";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_STATUS } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
-import { createPayment, updatePayment, getPaymentById, getLastestPaymentByOrderId } from "../models/transactionmasters/paymentsmaster";
+import { createPayment, updatePayment, getPaymentById, getLastestPaymentByOrderId, getLastestPaymentByUniqueBundleOrderId } from "../models/transactionmasters/paymentsmaster";
 import { TRANSACTION_PLAN_STATUS } from "../enums/transaction";
 import { TransformSIPOrders } from "../logic/orders";
 import { createPaymentMaster } from "../utils/transactions/payment";
@@ -33,7 +34,7 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
             return;
         }
 
-        let lumpsumOrder = await InitiateMFLumpsumPurchase({ investorId, isin, amount, ipAddress: ip_address || "" })                                                                                                                       
+        let lumpsumOrder = await InitiateMFLumpsumPurchase({ investorId, isin, amount, ipAddress: ip_address || "" })
 
         let localOrder = {} as any
         if (lumpsumOrder) {
@@ -69,9 +70,9 @@ const CreateBatchLumpsumOrder = async (req: express.Request, res: express.Respon
                 })
             })
 
-            await ProcessBatchLumpsumOrder(orders, { ip_address, investorId, bundleId, uniqueBundleOrderId })
- 
-            return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, uniqueBundleOrderId, bundleId });
+            await ProcessBatchLumpsumOrder(orders, { ip_address, investorId, bundleId: bundle._id, uniqueBundleOrderId })
+
+            return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, uniqueBundleOrderId, bundleId: bundle._id });
         }
 
         next(new AppError('Bundle Not Found', HttpStatus.BAD_REQUEST));
@@ -83,11 +84,27 @@ const CreateBatchLumpsumOrder = async (req: express.Request, res: express.Respon
 
 const GetOrderReviewStatus = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { orderId } = req.params as any; 
+        const { orderId } = req.params as any;
 
         if (!orderId) {
             next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST));
             return;
+        }
+
+        if (String(orderId).startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+            const orders = await getOrdersByUniqueBundleOrderId(String(orderId));
+            if (!orders || orders.length === 0) {
+                next(new AppError('Orders not found', HttpStatus.NOT_FOUND));
+                return;
+            }
+
+            let isReviewCompleted = orders.every(order => order.status === ORDER_STATUS.PENDING);
+            let totalAmount = orders.reduce((sum, order) => sum + parseFloat(String(order.totalAmount)), 0);
+
+            let orderDetails = {
+                amount: totalAmount,
+            }
+            return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId, isReviewCompleted: isReviewCompleted, orderDetails });
         }
 
         const order = await getOrderById(String(orderId));
@@ -118,6 +135,70 @@ const OrderConsentUpdation = async (req: express.Request, res: express.Response,
             return;
         }
 
+        if (String(orderId).startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+            const orders = await getOrdersByUniqueBundleOrderId(String(orderId));
+            if (!orders || orders.length === 0) {
+                next(new AppError('Orders not found', HttpStatus.NOT_FOUND));
+                return;
+            }
+
+            let isConsentUpdated = orders.every(order => order.isConsentUpdated);
+            if (isConsentUpdated) {
+                return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+            }
+
+            // Group by investorId (all orders in a bundle have the same investor)
+            const investorId = String(orders[0]?.investorId);
+            let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(investorId);
+            let emailMaster = await getOneEmailMasterByInvestorId(investorId);
+
+            const ordersToUpdate = orders.filter((o: any) => !o.isConsentUpdated);
+
+            if (ordersToUpdate.length > 0) {
+                const orderIdsToUpdate = ordersToUpdate.map((o: any) => String(o._id));
+                const transactions = await getTransactionsByOrderIds(orderIdsToUpdate);
+                let batchConsentUpdation = []
+
+                for (const tx of transactions) {
+                    if (tx.mfPurchaseReferenceId) {
+                        // batchConsentUpdation.push({
+                        //     id: tx.mfPurchaseReferenceId,
+                        //     consent: {
+                        //         email: emailMaster?.email,
+                        //         isd_code: fintechPrimitives.INDIAN_ISD_CODE,
+                        //         mobile: phoneNumberMaster?.phoneNumber
+                        //     }
+                        // });
+
+                        await updateMFOrder({
+                            id: tx?.mfPurchaseReferenceId,
+                            consent: {
+                                email: emailMaster?.email,
+                                isd_code: fintechPrimitives.INDIAN_ISD_CODE,
+                                mobile: phoneNumberMaster?.phoneNumber
+                            }
+                        });
+                    }
+                }
+
+                await updateOrdersByIds(orderIdsToUpdate, { isConsentUpdated: true });
+                return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+
+                // try {
+                //     let respData = await updateBatchMFOrder({ mf_purchases: batchConsentUpdation })
+                //     if (respData?.data) {
+                //         await updateOrdersByIds(orderIdsToUpdate, { isConsentUpdated: true });
+                //         return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+                //     }
+                // } catch (e: any) {
+                //     logger.error(`Error updating consent for batch mf_purchases`, e);
+                // }
+            }
+
+            return next(new AppError('Failed to update consent', HttpStatus.INTERNAL_SERVER_ERROR));
+        }
+
+
         const order = await getOrderById(String(orderId));
         if (!order) {
             next(new AppError('Order not found', HttpStatus.NOT_FOUND));
@@ -132,7 +213,7 @@ const OrderConsentUpdation = async (req: express.Request, res: express.Response,
         let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(String(order.investorId));
         let emailMaster = await getOneEmailMasterByInvestorId(String(order.investorId));
 
-        await updateMFOrder({ 
+        let respData = await updateMFOrder({
             id: transaction?.mfPurchaseReferenceId,
             consent: {
                 email: emailMaster?.email,
@@ -141,9 +222,12 @@ const OrderConsentUpdation = async (req: express.Request, res: express.Response,
             }
         });
 
-        await updateOrderById(String(orderId), { isConsentUpdated: true });
+        if (respData?.id) {
+            await updateOrderById(String(orderId), { isConsentUpdated: true });
+            return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+        }
 
-        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+        next(new AppError('Failed to update consent', HttpStatus.INTERNAL_SERVER_ERROR));
 
     } catch (error: any) {
         logger.error('OrderConsentUpdation error', error);
@@ -154,6 +238,76 @@ const OrderConsentUpdation = async (req: express.Request, res: express.Response,
 const CreatePayment = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
         const { orderId, transactionId, paymentMethod } = req.body;
+
+        if (!orderId) {
+            next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        if (String(orderId).startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+            let orders = await getOrdersByUniqueBundleOrderId(String(orderId));
+            if (!orders || orders.length === 0) {
+                next(new AppError('Orders not found', HttpStatus.NOT_FOUND));
+                return;
+            }
+
+            let paymentObj = await getLastestPaymentByUniqueBundleOrderId(String(orderId));
+            if (paymentObj && paymentObj.status === PAYMENT_STATUS.PENDING) {
+                return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, tokenUrl: paymentObj.tokenUrl });
+            } else if (paymentObj && paymentObj.status === PAYMENT_STATUS.SUCCESS) {
+                next(new AppError('Payment already completed for this order', HttpStatus.BAD_REQUEST));
+                return;
+            }
+
+            let totalAmount = orders.reduce((sum, order) => sum + parseFloat(String(order.totalAmount)), 0);
+
+            const investorId = String(orders[0]?.investorId);
+            let mfInvestmentAccount = await getInvestmentAccountByInvestorProfile(investorId);
+            let bankAccount = await getBankAccountByMasterId(String(mfInvestmentAccount?.folioDefaults?.payoutBankAccount || ''));
+
+            let payment = await createPayment({
+                uniqueBundleOrderId: orderId,
+                investorId: investorId,
+                bankAccountId: bankAccount?._id,
+                paymentMethod: paymentMethod,
+                amount: totalAmount,
+                status: PAYMENT_STATUS.INITIATED,
+                paidAt: new Date()
+            });
+
+            let orderIds = orders.map((o: any) => String(o._id));
+            let transactions = await getTransactionsByOrderIds(orderIds);
+
+            for (let tx of transactions) {
+                await updateTransactionById(String(tx._id), { paymentId: payment._id });
+            }
+
+            let amc_order_ids = transactions.map((tx: any) => tx.mfPurchaseOldReferenceId).filter(id => id != null);
+
+            let respData = await createPaymentMaster({
+                amc_order_ids: amc_order_ids,
+                bank_account_id: bankAccount?.oldBankAccountMasterId,
+                payment_postback_url: fintechPrimitives.POST_BACK_URLS.PURCHASE_SUCCESS,
+                method: paymentMethod
+            })
+
+            if (respData && respData?.token_url) {
+                await updatePayment(String(payment._id), { paymentMasterId: respData.id, tokenUrl: respData.token_url, status: PAYMENT_STATUS.PENDING });
+                let batchConsentUpdation = transactions.map((tx: any) => ({
+                    id: tx.mfPurchaseReferenceId,
+                    state: ORDER_STATUS.CONFIRMED
+                }));
+                try {
+                    await updateBatchMFOrder({ mf_purchases: batchConsentUpdation });
+                } catch (e: any) {
+                    logger.error(`Error updating batch mf_purchases for payment confirmed state`, e);
+                }
+                return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, tokenUrl: respData.token_url });
+            }
+
+            next(new AppError('Payment initiation failed', HttpStatus.OK));
+            return;
+        }
 
         let order = await getOrderById(String(orderId));
         if (!order) {
@@ -186,17 +340,17 @@ const CreatePayment = async (req: express.Request, res: express.Response, next: 
         });
 
         await updateTransactionById(String(transactionId), { paymentId: payment._id });
-        
+
         let respData = await createPaymentMaster({
             amc_order_ids: [transaction?.mfPurchaseOldReferenceId],
-			bank_account_id: bankAccount?.oldBankAccountMasterId,
-			payment_postback_url: fintechPrimitives.POST_BACK_URLS.PURCHASE_SUCCESS,
-			method: paymentMethod
+            bank_account_id: bankAccount?.oldBankAccountMasterId,
+            payment_postback_url: fintechPrimitives.POST_BACK_URLS.PURCHASE_SUCCESS,
+            method: paymentMethod
         })
 
         if (respData && respData?.token_url) {
             await updatePayment(String(payment._id), { paymentMasterId: respData.id, tokenUrl: respData.token_url, status: PAYMENT_STATUS.PENDING });
-            await updateMFOrder({ 
+            await updateMFOrder({
                 id: transaction?.mfPurchaseReferenceId,
                 state: ORDER_STATUS.CONFIRMED
             });
@@ -215,6 +369,33 @@ const GetOrderStatus = async (req: express.Request, res: express.Response, next:
     try {
         let { orderId } = req.params as any
 
+        if (String(orderId).startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+            const orders = await getOrdersByUniqueBundleOrderId(String(orderId));
+            if (!orders || orders.length === 0) {
+                next(new AppError('Orders not found', HttpStatus.NOT_FOUND));
+                return;
+            }
+
+            const paymentData = await getLastestPaymentByUniqueBundleOrderId(String(orderId));
+            if (!paymentData) {
+                next(new AppError('Payment not found', HttpStatus.NOT_FOUND));
+                return;
+            }
+
+            const isOrderSuccess = orders.every((order: any) => order.status === ORDER_STATUS.SUCCESSFUL);
+            const isPaymentPending = paymentData.status === PAYMENT_STATUS.PENDING;
+            const isPaymentFailed = paymentData.status === PAYMENT_STATUS.FAILED;
+            const isPaymentSuccess = paymentData.status === PAYMENT_STATUS.SUCCESS;
+
+            return res.status(HttpStatus.OK).send({
+                status: constants.SUCCESS,
+                isPaymentPending,
+                isPaymentFailed,
+                isPaymentSuccess,
+                isOrderSuccess
+            });
+        }
+
         let order = await getOrderById(orderId)
         let transaction = await getTransactionByOrderId(orderId)
         if (!transaction) {
@@ -230,7 +411,8 @@ const GetOrderStatus = async (req: express.Request, res: express.Response, next:
         let isPaymentSuccess = paymentObj?.status === PAYMENT_STATUS.SUCCESS
 
 
-        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, 
+        return res.status(HttpStatus.OK).send({
+            status: constants.SUCCESS,
             isPaymentPending, isPaymentFailed, isPaymentSuccess, isOrderSuccess
         });
 
@@ -242,8 +424,43 @@ const GetOrderStatus = async (req: express.Request, res: express.Response, next:
 
 const CompleteLumpsumOrder = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { orderId, transactionId } = req.body;
+        const { orderId } = req.body;
         if (!orderId) { next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST)); return; }
+
+        if (String(orderId).startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+            const orders = await getOrdersByUniqueBundleOrderId(String(orderId));
+            if (!orders || orders.length === 0) {
+                next(new AppError('Orders not found', HttpStatus.NOT_FOUND));
+                return;
+            }
+
+            const paymentData = await getLastestPaymentByUniqueBundleOrderId(String(orderId));
+            if (!paymentData) {
+                next(new AppError('Payment record not found', HttpStatus.NOT_FOUND));
+                return;
+            }
+
+            if (paymentData.status !== PAYMENT_STATUS.SUCCESS) {
+                const orderIds = orders.map((o: any) => String(o._id));
+                await updateOrdersByIds(orderIds, { status: ORDER_STATUS.FAILED });
+                const transactions = await getTransactionsByOrderIds(orderIds);
+                for (const tx of transactions) {
+                    await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.FAILED });
+                }
+                next(new AppError('Payment failed', HttpStatus.PAYMENT_REQUIRED));
+                return;
+            }
+
+            const orderIds = orders.map((o: any) => String(o._id));
+            await updateOrdersByIds(orderIds, { status: ORDER_STATUS.SUCCESSFUL });
+            const transactions = await getTransactionsByOrderIds(orderIds);
+            for (const tx of transactions) {
+                await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS });
+            }
+
+            return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, isOrderComplete: true });
+        }
+
 
         let transaction = await getTransactionByOrderId(String(orderId));
 

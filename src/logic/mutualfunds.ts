@@ -165,12 +165,12 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
             status: apiResponse.state || ORDER_STATUS.UNDER_REVIEW, // Use API state
             items: [{ fundId: fundInternalId, amount: amount }]
         } as any;
+        if (bundleId) {
+            orderObj.bundleId = bundleId
+            orderObj.uniqueBundleOrderId = uniqueBundleOrderId
+        }
+        
         const newOrder = await createOrder(orderObj);
-
-		if (bundleId) {
-			orderObj.bundleId = bundleId
-			orderObj.uniqueBundleOrderId = uniqueBundleOrderId
-		}
 
         // 2. Create local transaction
         const txObj = {

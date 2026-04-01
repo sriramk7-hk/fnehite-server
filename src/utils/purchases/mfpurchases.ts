@@ -2,15 +2,16 @@ import { FintechPrimitivesServiceClient } from "../axios";
 import fintechPrimitives from "../../constants/fintech-primitives";
 import { logger } from "../logger";
 import { customAlphabet } from 'nanoid';
+import { BUNDLE_ORDER_ID_PREFIX } from "../../constants/funds";
 
-async function generateUniqueBundleOrderId() {
+function generateUniqueBundleOrderId() {
 	const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 	const nanoid = customAlphabet(alphabet, 12);
-	
+
 	const id = nanoid();
-	
+
 	const parts = id.match(/.{1,4}/g);
-	return `BUNDLE-ORD-${parts?.join('-')}`;
+	return `${BUNDLE_ORDER_ID_PREFIX}${parts?.join('-')}`;
 }
 
 async function createMFOrder(payload: any) {
@@ -21,31 +22,31 @@ async function createMFOrder(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error creating MF Order:", error.response?.data || error.message || error);
-        throw new Error("Failed to MF Order");
+		throw new Error("Failed to MF Order");
 	}
 }
 
 async function createBatchMFOrder(payload: any) {
 	try {
-		const resp = await FintechPrimitivesServiceClient.post(fintechPrimitives.ENDPOINTS.CREATE_BATCH_MF_ORDER as string, payload);
+		const resp = await FintechPrimitivesServiceClient.post(fintechPrimitives.ENDPOINTS.CREATE_PATCH_BATCH_MF_ORDER as string, payload);
 		logger.info('Fintech Primitives MF batch create response', resp.data);
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error creating batch MF Order:", error.response?.data || error.message || error);
-        throw new Error("Failed to MF batch Order");
+		throw new Error("Failed to MF batch Order");
 	}
 }
 
 async function getMFOrder(orderId: any) {
 	logger.info('Fintech Primitives MF get PARAMS', orderId);
-	
+
 	try {
 		const resp = await FintechPrimitivesServiceClient.get(fintechPrimitives.ENDPOINTS.GET_MF_ORDER(orderId) as string);
 		logger.info('Fintech Primitives MF get response', resp.data);
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error fetching MF Order:", error.response?.data || error.message || error);
-        throw new Error("Failed to MF Order");
+		throw new Error("Failed to MF Order");
 	}
 }
 
@@ -57,7 +58,19 @@ async function updateMFOrder(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error updating MF order:", error.response?.data || error.message || error);
-        throw new Error("Failed to update MF order");
+		throw new Error("Failed to update MF order");
+	}
+}
+
+async function updateBatchMFOrder(payload: any) {
+	try {
+		logger.info('Calling Fintech Primitives update batch MF order', { endpoint: fintechPrimitives.ENDPOINTS.CREATE_PATCH_BATCH_MF_ORDER, payload });
+		const resp = await FintechPrimitivesServiceClient.patch(fintechPrimitives.ENDPOINTS.CREATE_PATCH_BATCH_MF_ORDER as string, payload);
+		logger.info('Fintech Primitives MF batch update response', resp.data);
+		return resp.data;
+	} catch (error: any) {
+		logger.error("Error updating MF batch order:", error.response?.data || error.message || error);
+		throw new Error("Failed to update MF batch order");
 	}
 }
 
@@ -81,7 +94,7 @@ async function updateMFRedemption(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error updating MF redemption:", error.response?.data || error.message || error);
-        throw new Error("Failed to update MF redemption");
+		throw new Error("Failed to update MF redemption");
 	}
 }
 
@@ -93,7 +106,7 @@ async function createPurchasePlanSIP(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error creating Purchase Plan SIP:", error.response?.data || error.message || error);
-        throw new Error("Failed to create Purchase Plan SIP");
+		throw new Error("Failed to create Purchase Plan SIP");
 	}
 }
 
@@ -104,7 +117,7 @@ async function createBatchPurchasePlanSIP(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error creating Purchase Plan SIP:", error.response?.data || error.message || error);
-        throw new Error("Failed to create Purchase Plan SIP");
+		throw new Error("Failed to create Purchase Plan SIP");
 	}
 }
 
@@ -116,7 +129,7 @@ async function updatePurchasePlanSIP(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error updating Purchase Plan SIP:", error.response?.data || error.message || error);
-        throw new Error("Failed to update Purchase Plan SIP");
+		throw new Error("Failed to update Purchase Plan SIP");
 	}
 }
 
@@ -128,8 +141,8 @@ async function generateSIPInstallment(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error updating Purchase Plan SIP:", error.response?.data || error.message || error);
-        throw new Error("Failed to Generate Installment SIP");
+		throw new Error("Failed to Generate Installment SIP");
 	}
 }
 
-export { createMFOrder, getMFOrder, createBatchMFOrder, generateUniqueBundleOrderId, updatePurchasePlanSIP, updateMFOrder, createBatchPurchasePlanSIP, createMFRedemption, updateMFRedemption, createPurchasePlanSIP, generateSIPInstallment }
+export { createMFOrder, getMFOrder, createBatchMFOrder, updateBatchMFOrder, generateUniqueBundleOrderId, updatePurchasePlanSIP, updateMFOrder, createBatchPurchasePlanSIP, createMFRedemption, updateMFRedemption, createPurchasePlanSIP, generateSIPInstallment }

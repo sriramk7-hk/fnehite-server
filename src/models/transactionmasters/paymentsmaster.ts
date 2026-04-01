@@ -8,7 +8,8 @@ const ObjectId = mongoose.Types.ObjectId;
 
 const paymentSchema = new mongoose.Schema({
     paymentMasterId: { type: Number, required: false, unique: true },
-    orderId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.ORDERS, required: true },
+    uniqueBundleOrderId: { type: String },
+    orderId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.ORDERS, required: false },
     investorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE },
     bankAccountId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.BANK_ACCOUNTS },
     gatewayTransactionId: { type: String }, // ID from Stripe/Razorpay/etc.
@@ -48,4 +49,8 @@ export const getPaymentByMasterId = async (paymentMasterId: number) => {
 export const getLastestPaymentByOrderId = async (orderId: string) => {
     let IdObj = DB.getObjectId(orderId);
     return await PaymentModel.findOne({ orderId: IdObj }).sort({ createdAt: -1 });
+}
+
+export const getLastestPaymentByUniqueBundleOrderId = async (uniqueBundleOrderId: string) => {
+    return await PaymentModel.findOne({ uniqueBundleOrderId }).sort({ createdAt: -1 });
 }

@@ -39,14 +39,14 @@ const ENDPOINTS = {
 	GET_STATES: "/api/onb/states",
 	GET_COUNTRIES: "/api/onb/countries",
 	GET_AMC_INFORMATION: `/api/oms/amcs`,
-	
+
 	GET_PINCODE_INFORMATION: (pincode: string) => `/api/onb/pincodes/${pincode}`,
 	GET_IFSC_INFORMATION: (ifsc: string) => `/api/onb/ifsc_codes/${ifsc}`,
 	GET_FUND_INFORMATION: (isin: string) => `/${ENDPOINT_VERSION}/mf_scheme_plans/cybrillapoa/${isin}?expand=mf_scheme,mf_fund`,
 	GET_FUND_INFORMATION_V1: (isin: string) => `/api/oms/fund_schemes/${isin}`,
 	CREATE_PATCH_MF_ORDER: `/${ENDPOINT_VERSION}/mf_purchases`,
 	GET_MF_ORDER: (id: string) => `/${ENDPOINT_VERSION}/mf_purchases/${id}`,
-	CREATE_BATCH_MF_ORDER: `${ENDPOINT_VERSION}/mf_purchases/batch`,
+	CREATE_PATCH_BATCH_MF_ORDER: `${ENDPOINT_VERSION}/mf_purchases/batch`,
 
 	CREATE_PATCH_REDEMPTION_ORDER: `/${ENDPOINT_VERSION}/mf_redemptions`,
 
@@ -60,7 +60,7 @@ const ENDPOINTS = {
 
 	CREATE_BANK_ACCOUNT: `/${ENDPOINT_VERSION}/bank_accounts`,
 	UPDATE_BANK_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/bank_accounts/${id}`,
-    
+
 	CREATE_ADDRESS: `/${ENDPOINT_VERSION}/addresses`,
 	UPDATE_ADDRESS: (id: string) => `/${ENDPOINT_VERSION}/addresses/${id}`,
 
@@ -78,7 +78,7 @@ const ENDPOINTS = {
 
 	// Mandate API endpoints
 	CREATE_MANDATE: `/api/pg/mandates`,
-	AUTHORIZE_MANDATE:  '/api/pg/payments/emandate/auth',
+	AUTHORIZE_MANDATE: '/api/pg/payments/emandate/auth',
 	GET_MANDATE: (id: string) => `/api/pg/mandates/${id}`,
 	GET_ALL_MANDATES: `/api/pg/mandates`,
 	CANCEL_MANDATE: (id: string) => `/api/pg/mandates/${id}/cancel`,
@@ -115,4 +115,4 @@ const MANDATE_THIRD_PARTY_PROVIDER = "CYBRILLAPOA"
 const ENABLED = "enabled"
 const DISABLED = "disabled"
 
-export default { BASE_URL, ENABLED, DISABLED, REDIS_CACHE_KEYS, INDIA_ANSI_CODE, INDIAN_ISD_CODE, POST_BACK_BASE_URL, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET, MANDATE_THIRD_PARTY_PROVIDER, POST_BACK_URLS, WEBHOOKS_URLS, API_BASE_URL, WEBHOOKS_BASE_URL,  }
+export default { BASE_URL, ENABLED, DISABLED, REDIS_CACHE_KEYS, INDIA_ANSI_CODE, INDIAN_ISD_CODE, POST_BACK_BASE_URL, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET, MANDATE_THIRD_PARTY_PROVIDER, POST_BACK_URLS, WEBHOOKS_URLS, API_BASE_URL, WEBHOOKS_BASE_URL, }
