@@ -307,3 +307,76 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
 
     return processedOrders;
 }
+
+export const TransformLinkableOrders = (orders: any) => {
+    let transformedOrders = [] as any
+
+    orders.map((order: any) => {
+        let item = order?.items?.[0]
+
+        if (order?.orderType === ORDER_TYPE.LUMPSUM && !order?.isSIPPlanOrder) {
+            transformedOrders.push({
+                orderId: order?._id,
+                fundName: item?.fundId?.fundName || item?.fundId?.schemeName,
+                amount: parseFloat(String(item?.amount)),
+            })
+        } else if (order?.orderType === ORDER_TYPE.SIP) {
+            transformedOrders.push({
+                orderId: order?._id,
+                fundName: item?.fundId?.fundName || item?.fundId?.schemeName,
+                amount: parseFloat(String(item?.amount)),
+                isSIP: true,
+                sipFrequency: order?.sipDetails?.frequency
+            })
+        }
+    })
+
+    return transformedOrders
+}
+
+export const TransformGoalsOrders = (goals: any, orders: any) => {
+    let transformedGoals = [] as any
+
+    goals.map((goal: any) => {
+        let goalOrders = orders.filter((order: any) => String(order.goalId) === String(goal._id))
+
+        transformedGoals.push({
+            goalId: goal?._id,
+            goalCategory: goal?.goalCategory,
+            goalName: goal?.goalName,
+            targetAmount: goal?.targetAmount,
+            currentAmount: goal?.currentAmount,
+            completedPercentage: Math.round((goal?.currentAmount / goal?.targetAmount) * 100),
+            targetDate: goal?.targetDate,
+            startDate: goal?.startDate,
+            completionDate: goal?.completionDate,
+            cancelledDate: goal?.cancelledDate,
+            contributions: goalOrders.map((val: any) => {
+                const item = val?.items?.[0]
+                if (val.orderType === ORDER_TYPE.LUMPSUM) {
+                    return {
+                        orderId: val?._id,
+                        date: val?.placedAt,
+                        status: val?.status,
+                        fundName: item?.fundId?.fundName || item?.fundId?.schemeName,
+                        fundId: item?.fundId?._id,
+                        amount: parseFloat(String(item?.amount))
+                    }
+                } else if (val.orderType === ORDER_TYPE.SIP) {
+                    return {
+                        orderId: val?._id,
+                        amount: parseFloat(String(item?.amount)),
+                        date: val?.placedAt,
+                        status: val?.status,
+                        fundName: item?.fundId?.fundName || item?.fundId?.schemeName,
+                        fundId: item?.fundId?._id,
+                        isSIP: true,
+                        sipFrequency: val?.sipDetails?.frequency
+                    }
+                }
+            })
+        })
+    })
+
+    return transformedGoals;
+}

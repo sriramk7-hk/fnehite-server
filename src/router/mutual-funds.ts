@@ -10,7 +10,7 @@ import { CreateRedemption, CompleteRedemption } from "../controller/mfRedemption
 import { cacheMiddleware } from "../middleware/redis"
 import constants from "../constants"
 import { CheckInvestorReadiness } from "../middleware/folio-defaults"
-import { GetPendingOrdersInvestor } from "../controller/ordermaster"
+import { GetPendingOrdersInvestor, GetLinkableOrdersForInvestor } from "../controller/ordermaster"
 
 const WITH_TOKEN = (router: express.Router) => {
     router.get("/fetch/individual/funds", CatchAsync(GetIndividualMutualFunds))
@@ -19,6 +19,7 @@ const WITH_TOKEN = (router: express.Router) => {
     router.get("/fetch/pending/orders/:investorId", CatchAsync(GetPendingOrdersInvestor))
     router.get("/purchase/review/:orderId", CatchAsync(GetOrderReviewStatus))
     router.get("/fetch/order/status/:orderId", CatchAsync(GetOrderStatus))
+    router.get("/fetch/orders/linkable/:investorId", CatchAsync(GetLinkableOrdersForInvestor))
 
     router.post("/purchase/lumpsum", CheckInvestorReadiness, CatchAsync(CreateLumpsumPurchase))
     router.post("/batch/purchase/lumpsum", CheckInvestorReadiness, CatchAsync(CreateBatchLumpsumOrder))

@@ -38,7 +38,7 @@ async function InitializeServer() {
 
 
 		// let res = await FintechPrimitivesServiceClient.patch('/v2/mf_purchases', {
-		// 	id: "mfp_f69e042267144236aa19b2bc929276fe",
+		// 	id: "mfp_9390e3c6b61548e1b20bf8c3cc012e4b",
 		// 	state: "confirmed"
 		// 	// "consent": {
 		// 	// 	"email": "mfp@cybrilla.com",
