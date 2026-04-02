@@ -12,6 +12,7 @@ import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE as TRANS
 import { logger } from "../utils/logger";
 import { getIndividualFunds } from "../models/mutualfundsmaster";
 import { createBatchMFOrder, generateUniqueBundleOrderId } from "../utils/purchases/mfpurchases";
+import { SyncFundSchemeCategoryWiseAumSummary } from "../utils/investment/reports";
 
 function getLumpsumObject(thresholds: any[]): any {
 	if (!Array.isArray(thresholds)) return null;
@@ -59,13 +60,11 @@ const TransformIndividualMutualFundData = async (data: any) => {
 
 	let amfiIds = data.map((val: any) => val.amfiId)
 	let analyticsData = await fetchMultipleMutualFundsData(amfiIds)
-
-	// let aumData = await fetchAUMData()
+	let aumData = await SyncFundSchemeCategoryWiseAumSummary()
 
 	return data.map((fund: any) => {
 
 		let analytics = analyticsData.find((val: any) => val.schemeCode && val.schemeCode === fund.amfiId ? true : false)
-		// let aum = aumData[fund.subCategory] || 0
 
 		return {
 			name: fund.schemeName,
@@ -75,15 +74,13 @@ const TransformIndividualMutualFundData = async (data: any) => {
 			sip: getSipData(fund.thresholds),
 			withdrawal: getWithdrawalObject(fund.thresholds),
 			analytics: analytics,
-			aum: 0
+			aum: aumData[fund.category]
 		}
 	});
 }
 
 const TransformRawBundledMutualFundsData = (data: any) => {
 	if (!Array.isArray(data)) return [];
-
-	console.log("Raw Bundle Data: ", data)
 
 	type FundSubCategoryKey = keyof typeof FUND_SUB_CATEGORIES_NAME;
 
@@ -126,80 +123,80 @@ const TransformRawBundledMutualFundsData = (data: any) => {
 }
 
 export const InitiateMFLumpsumPurchase = async (data: { investorId: string; isin: string; amount: number; ipAddress?: string; }) => {
-    const { investorId, isin, amount, ipAddress } = data;
+	const { investorId, isin, amount, ipAddress } = data;
 
-    // 1. Fetch requirements for the external payload
-    const investor = await getProfileById(investorId);
-    const fund = await getFundByISIN(isin);
-    const investmentAccount = await getInvestmentAccountByInvestorProfile(investorId);
+	// 1. Fetch requirements for the external payload
+	const investor = await getProfileById(investorId);
+	const fund = await getFundByISIN(isin);
+	const investmentAccount = await getInvestmentAccountByInvestorProfile(investorId);
 
-    if (!investor) throw new Error('INVESTOR_NOT_FOUND');
-    if (!fund) throw new Error('FUND_NOT_FOUND');
-    if (!investmentAccount?.investaccountMasterId) throw new Error('INVESTMENT_ACCOUNT_REQUIRED');
+	if (!investor) throw new Error('INVESTOR_NOT_FOUND');
+	if (!fund) throw new Error('FUND_NOT_FOUND');
+	if (!investmentAccount?.investaccountMasterId) throw new Error('INVESTMENT_ACCOUNT_REQUIRED');
 
-    const payload = {
-        mf_investment_account: investmentAccount.investaccountMasterId,
-        scheme: fund.isin,
-        amount: amount,
-        user_ip: ipAddress,
-    };
+	const payload = {
+		mf_investment_account: investmentAccount.investaccountMasterId,
+		scheme: fund.isin,
+		amount: amount,
+		user_ip: ipAddress,
+	};
 
-    // 2. Call Third Party API
-    // We do this BEFORE creating local records to ensure we only save what actually exists externally
-    const apiResponse = await createMFOrder(payload);
+	// 2. Call Third Party API
+	// We do this BEFORE creating local records to ensure we only save what actually exists externally
+	const apiResponse = await createMFOrder(payload);
 
-    // 3. Pass the response and local metadata to the processing function
-    return { apiResponse, fundId: fund?._id };
+	// 3. Pass the response and local metadata to the processing function
+	return { apiResponse, fundId: fund?._id };
 };
 
 export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { uniqueBundleOrderId?: string, bundleId?: string, investorInternalId: any; fundInternalId: any; }) => {
-    const { investorInternalId, fundInternalId, bundleId, uniqueBundleOrderId } = metadata;
-    const amount = apiResponse.amount;
+	const { investorInternalId, fundInternalId, bundleId, uniqueBundleOrderId } = metadata;
+	const amount = apiResponse.amount;
 
-    try {
-        // 1. Create local order
-        const orderObj = {
-            investorId: investorInternalId,
-            orderType: ORDER_TYPE.LUMPSUM,
-            totalAmount: amount,
-            status: apiResponse.state || ORDER_STATUS.UNDER_REVIEW, // Use API state
-            items: [{ fundId: fundInternalId, amount: amount }]
-        } as any;
-        if (bundleId) {
-            orderObj.bundleId = bundleId
-            orderObj.uniqueBundleOrderId = uniqueBundleOrderId
-        }
-        
-        const newOrder = await createOrder(orderObj);
+	try {
+		// 1. Create local order
+		const orderObj = {
+			investorId: investorInternalId,
+			orderType: ORDER_TYPE.LUMPSUM,
+			totalAmount: amount,
+			status: apiResponse.state || ORDER_STATUS.UNDER_REVIEW, // Use API state
+			items: [{ fundId: fundInternalId, amount: amount }]
+		} as any;
+		if (bundleId) {
+			orderObj.bundleId = bundleId
+			orderObj.uniqueBundleOrderId = uniqueBundleOrderId
+		}
 
-        // 2. Create local transaction
-        const txObj = {
-            orderId: newOrder._id,
-            investorId: investorInternalId,
-            fundId: fundInternalId,
-            transactionType: TRANSACTION_TYPE_1.BUY,
-            amount: amount,
-            status: apiResponse.state === ORDER_STATUS.FAILED ? TRANSACTION_STATUS.FAILED : TRANSACTION_STATUS.PENDING,
-            mfPurchaseReferenceId: apiResponse.id, // ID from the response
-            mfPurchaseOldReferenceId: apiResponse.old_id
-        };
-        const newTx = await createTransaction(txObj);
+		const newOrder = await createOrder(orderObj);
 
-        return { 
-            orderId: newOrder._id, 
-            transactionId: newTx._id, 
-            externalId: apiResponse.id 
-        };
+		// 2. Create local transaction
+		const txObj = {
+			orderId: newOrder._id,
+			investorId: investorInternalId,
+			fundId: fundInternalId,
+			transactionType: TRANSACTION_TYPE_1.BUY,
+			amount: amount,
+			status: apiResponse.state === ORDER_STATUS.FAILED ? TRANSACTION_STATUS.FAILED : TRANSACTION_STATUS.PENDING,
+			mfPurchaseReferenceId: apiResponse.id, // ID from the response
+			mfPurchaseOldReferenceId: apiResponse.old_id
+		};
+		const newTx = await createTransaction(txObj);
 
-    } catch (err) {
-        logger.error("Critical Error: API succeeded but local DB failed to sync.", err);
-        // Note: At this point, the purchase exists externally. 
-        // You may need a reconciliation job or a highly descriptive error.
-        throw new Error("LOCAL_SYNC_FAILED");
-    }
+		return {
+			orderId: newOrder._id,
+			transactionId: newTx._id,
+			externalId: apiResponse.id
+		};
+
+	} catch (err) {
+		logger.error("Critical Error: API succeeded but local DB failed to sync.", err);
+		// Note: At this point, the purchase exists externally. 
+		// You may need a reconciliation job or a highly descriptive error.
+		throw new Error("LOCAL_SYNC_FAILED");
+	}
 };
 
- export const ProcessBatchLumpsumOrder = async (orders: any, { investorId, ip_address, bundleId, uniqueBundleOrderId }: any) => {
+export const ProcessBatchLumpsumOrder = async (orders: any, { investorId, ip_address, bundleId, uniqueBundleOrderId }: any) => {
 
 	const investor = await getProfileById(investorId);
 	if (!investor) throw new Error('INVESTOR_NOT_FOUND');
@@ -228,7 +225,7 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
 	})
 
 	if (mfPurchases.data && mfPurchases.data.length) {
-		
+
 		mfPurchases.data.map(async (order: any) => {
 			let fundId = fundMap.get(order?.scheme)
 			await FinalizeLocalOrderRecords(order, { bundleId, uniqueBundleOrderId, fundInternalId: fundId, investorInternalId: investor._id })

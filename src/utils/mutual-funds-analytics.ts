@@ -31,7 +31,7 @@ type CategorizedAum = Record<typeof FUND_SUB_CATEGORY[keyof typeof FUND_SUB_CATE
 
 async function syncCategorizedAum(): Promise<CategorizedAum> {
     const pageUrl = "https://www.amfiindia.com/research-information/amfi-monthly";
-    
+
     try {
         logger.info("🚀 Starting AMFI AUM Sync...");
 
@@ -39,18 +39,18 @@ async function syncCategorizedAum(): Promise<CategorizedAum> {
         const { data: html } = await axios.get<string>(pageUrl);
         const $ = load(html);
         const excelRelativeLink = $('a:contains("Excel")').first().attr('href');
-        
+
         if (!excelRelativeLink) throw new Error("Excel link not found on AMFI page.");
         const excelUrl = `https://www.amfiindia.com${excelRelativeLink}`;
 
         // 2. Download Excel Buffer
         const response = await axios.get<ArrayBuffer>(excelUrl, { responseType: 'arraybuffer' });
-        
+
         // 3. Parse Excel to JSON
         const workbook = XLSX.read(response.data, { type: 'buffer' });
         const sheetName = workbook.SheetNames[0] || "";
         const sheet = workbook.Sheets[sheetName];
-        
+
         // Cast rows to our interface
         const rows = XLSX.utils.sheet_to_json<AmfiExcelRow>(sheet || [], { range: 6 });
 
@@ -63,20 +63,20 @@ async function syncCategorizedAum(): Promise<CategorizedAum> {
         rows.forEach((row) => {
             // Mapping AMFI column names
             const amfiCategory = row['Scheme Name'] || row['Category'];
-            
+
             /** * Logic to find the AUM column even if the header date changes 
              * e.g., "Net Assets Under Management as on January 31, 2026..."
              */
-            const aumKey = Object.keys(row).find(key => 
+            const aumKey = Object.keys(row).find(key =>
                 key.includes('Net Assets Under Management') || key.includes('Net AUM')
             );
-            
+
             const rawAumValue = aumKey ? row[aumKey] : 0;
             const aumValue = typeof rawAumValue === 'number' ? rawAumValue : parseFloat(String(rawAumValue || 0));
 
             if (amfiCategory && !isNaN(aumValue)) {
                 const configKey = AMFI_TO_CONFIG_MAP[amfiCategory.trim() as keyof typeof AMFI_TO_CONFIG_MAP];
-                
+
                 if (configKey) {
                     finalAumMapping[configKey] += aumValue;
                 }
@@ -85,7 +85,7 @@ async function syncCategorizedAum(): Promise<CategorizedAum> {
 
         // 5. Save to Redis
         await redisClient.setEx(constants.REDIS_CACHE_KEY_HEADER.AUM_BY_SCHEME, constants.REDIS_TIME_DURATIONS.THIRTY_DAYS, JSON.stringify(finalAumMapping));
-        
+
         logger.info("✅ Sync Complete. Data stored in Redis.", finalAumMapping);
         return finalAumMapping;
 
@@ -189,7 +189,7 @@ async function fetchMultipleMutualFundsData(schemeCodes: string[]) {
     if (!schemeCodes || schemeCodes.length === 0) return [];
 
     // 1. Prepare Redis keys
-    const keys = schemeCodes.map(schemeCode => 
+    const keys = schemeCodes.map(schemeCode =>
         `${constants.REDIS_CACHE_KEY_HEADER.MUTUAL_FUNDS_ANALYTICS_DATA}${schemeCode}`
     );
 
@@ -213,21 +213,18 @@ async function fetchMultipleMutualFundsData(schemeCodes: string[]) {
     // 4. Handle Cache Misses: Fetch and Calculate in parallel
     if (missingschemeCodes.length > 0) {
         logger.info(`☁️ Cache Miss for ${missingschemeCodes.length} funds. Fetching fresh data...`);
-        
-        const freshDataPromises = missingschemeCodes.map(schemeCode => 
+
+        const freshDataPromises = missingschemeCodes.map(schemeCode =>
             fetchAndCalculateAnalyticsDataMutualFund(schemeCode)
         );
 
         const freshResults = await Promise.all(freshDataPromises);
-        
+
         // Filter out nulls and add to final list
         freshResults.forEach(data => {
             if (data) finalData.push(data);
         });
     }
-
-    console.log(finalData)
-
     return finalData;
 }
 

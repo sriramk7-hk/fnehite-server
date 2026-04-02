@@ -10,7 +10,7 @@ const GetHoldingsInvestor = async (req: express.Request, res: express.Response, 
 
     let rawHoldings = await getHoldingsByInvestorId(investorId)
 
-    let transformedHoldings = TransformRawHoldings(rawHoldings)
+    let transformedHoldings = await TransformRawHoldings(rawHoldings, investorId)
 
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, holdings: transformedHoldings })
 }

@@ -85,8 +85,17 @@ async function InitializeServer() {
 		// })
 
 
-		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchase_plans')
-		// console.log("Response Data", res.data)
+		// let res = await FintechPrimitivesServiceClient.post('/v2/transactions/reports/investment_account_wise_returns', {
+		// 	"mf_investment_account": "mfia_536705f3ab5b421f97b1f76e7182c952"
+		// })
+
+		// let res = await FintechPrimitivesServiceClient.post('/v2/transactions/reports/fund_scheme_category_wise_aum_summary')
+
+		// let res = await FintechPrimitivesServiceClient.post('/v2/transactions/reports/scheme_wise_returns', {
+		// 	mf_investment_account: "mfia_536705f3ab5b421f97b1f76e7182c952"
+		// })
+
+		// console.log("Response Data", res.data?.data?.rows)
 
 	} catch (error: any) {
 		if (error.response) {

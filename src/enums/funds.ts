@@ -51,6 +51,7 @@ const FUND_CATEGORY = {
     EQUITY: "equity",
     HYBRID: "hybrid",
     DEBT: "debt",
+    LIQUID: "liquid",
     SOLUTION_ORIENTED: "solution_oriented",
     OTHER: "other"
 } as const;
@@ -80,4 +81,3 @@ const MUTUAL_FUNDS_ANALYTICS_TIMELINE = {
 }
 
 export { FUND_PACKAGE, FUND_CATEGORY, MUTUAL_FUNDS_ANALYTICS_TIMELINE, FUND_SUB_CATEGORY, FUND_TYPE, IDCW_OPTION, FUND_OPTION, TRANSACTION_TYPE, SIP_FREQUENCY }
-    

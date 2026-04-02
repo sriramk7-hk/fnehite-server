@@ -1,8 +1,8 @@
 import express from "express"
 import { CatchAsync } from "../utils/error-handler"
 import { GetIndividualMutualFunds, GetBundleMutualFunds } from "../controller/mutualfunds"
-import { 
-    CreatePayment, GetOrderReviewStatus, OrderConsentUpdation, 
+import {
+    CreatePayment, GetOrderReviewStatus, OrderConsentUpdation,
     CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, GetOrderStatus, CreateBatchLumpsumOrder
 } from "../controller/mfPurchase"
 import { CreateSIP, GetSIPForInvestors, CreateBatchSIP, PurchasePlanConsentUpdation } from "../controller/mfPurchasePlan"
@@ -11,6 +11,7 @@ import { cacheMiddleware } from "../middleware/redis"
 import constants from "../constants"
 import { CheckInvestorReadiness } from "../middleware/folio-defaults"
 import { GetPendingOrdersInvestor, GetLinkableOrdersForInvestor } from "../controller/ordermaster"
+import { FetchAndSyncInvestmentAccountReturns, FetchAndSyncSchemeWiseReturns, FetchAndSyncFundSchemeCategoryWiseAumSummary } from "../controller/reports"
 
 const WITH_TOKEN = (router: express.Router) => {
     router.get("/fetch/individual/funds", CatchAsync(GetIndividualMutualFunds))
@@ -20,6 +21,11 @@ const WITH_TOKEN = (router: express.Router) => {
     router.get("/purchase/review/:orderId", CatchAsync(GetOrderReviewStatus))
     router.get("/fetch/order/status/:orderId", CatchAsync(GetOrderStatus))
     router.get("/fetch/orders/linkable/:investorId", CatchAsync(GetLinkableOrdersForInvestor))
+
+    // Reports
+    router.get("/reports/investment-returns/:investorId", CatchAsync(FetchAndSyncInvestmentAccountReturns))
+    router.get("/reports/scheme-returns/:investorId", CatchAsync(FetchAndSyncSchemeWiseReturns))
+    router.get("/reports/fund-scheme-aum", CatchAsync(FetchAndSyncFundSchemeCategoryWiseAumSummary))
 
     router.post("/purchase/lumpsum", CheckInvestorReadiness, CatchAsync(CreateLumpsumPurchase))
     router.post("/batch/purchase/lumpsum", CheckInvestorReadiness, CatchAsync(CreateBatchLumpsumOrder))

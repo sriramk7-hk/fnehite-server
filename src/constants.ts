@@ -25,7 +25,8 @@ const RELATIONAL_DB_NAMES = {
     HOLDINGS: "holdings",
     GOALS: "goals",
     WEBHOOKS_NOTIFICATIONS: "webhooksnotifications",
-    WEBHOOKS_EVENTS: "webhooksevents"
+    WEBHOOKS_EVENTS: "webhooksevents",
+    INVESTMENT_ACCOUNT: "investmentaccount"
 }
 
 const ERROR_TYPES = {
@@ -36,7 +37,9 @@ const ERROR_TYPES = {
 const REDIS_CACHE_KEY_HEADER = {
     REQUEST_CACHE: "redis-request-cache:",
     MUTUAL_FUNDS_ANALYTICS_DATA: "mutual-funds-analytics-isin-",
-    AUM_BY_SCHEME: "aum-by-scheme"
+    AUM_BY_SCHEME: "aum-by-scheme",
+    SCHEME_WISE_RETURNS: "scheme-wise-returns",
+    INVESTMENT_ACCOUNT_WISE_RETURNS: "investment-account-wise-returns"
 }
 
 const REDIS_TIME_DURATIONS = {

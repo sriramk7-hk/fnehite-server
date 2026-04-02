@@ -11,18 +11,14 @@ const GetIndividualMutualFunds = async (req: express.Request, res: express.Respo
 
     let transformedFunds = await TransformIndividualMutualFundData(funds);
 
-    console.log("TRANS", transformedFunds)
-
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, funds: transformedFunds })
 }
 
 const GetBundleMutualFunds = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    
+
     let funds = await getBundleMutualFunds();
 
     let transformedFunds = TransformRawBundledMutualFundsData(funds);
-
-    console.log("Tran   sformed Bundle Funds: ", transformedFunds)
 
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, funds: transformedFunds })
 }

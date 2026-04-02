@@ -89,7 +89,10 @@ const ENDPOINTS = {
 	UPDATE_NOTIFICATION_WEBHOOK: (id: string) => `/${ENDPOINT_VERSION}/notification_webhooks/${id}`,
 
 	CREATE_PAYMENT: '/api/pg/payments/netbanking',
-	CREATE_UPI_AUTO_PAY: '/api/pg/payments/nach'
+	CREATE_UPI_AUTO_PAY: '/api/pg/payments/nach',
+	INVESTMENT_ACCOUNT_WISE_RETURNS: `/${ENDPOINT_VERSION}/transactions/reports/investment_account_wise_returns`,
+	SCHEME_WISE_RETURNS: `/${ENDPOINT_VERSION}/transactions/reports/scheme_wise_returns`,
+	FUND_SCHEME_CATEGORY_WISE_AUM_SUMMARY: `/${ENDPOINT_VERSION}/transactions/reports/fund_scheme_category_wise_aum_summary`
 
 }
 

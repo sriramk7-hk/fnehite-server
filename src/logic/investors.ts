@@ -5,6 +5,8 @@ import { getTotalInvestmentByInvestorIds } from "../models/investormasters/holdi
 import { getAllMandates } from "../models/transactionmasters/mandatemaster";
 import { MANDATE_STATUS } from "../enums/transaction";
 import { getAllAddresses } from "../models/investormasters/addressmaster";
+import { getInvestmentAccountReportsByMFInvestmentAccountIds } from "../models/investormasters/report";
+import { getInvestmentAccountsByInvestorProfileIds } from "../models/investormasters/investmentaccountmaster";
 
 const TransformRawMandateData = (mandate: any) => {
     return {
@@ -25,9 +27,15 @@ const TransformRawMandateData = (mandate: any) => {
 const TransformUsersToInvestorProfiles = async (data: any) => {
 
     let bankAccounts = await getBankAccounts()
-    let investments = await getTotalInvestmentByInvestorIds(data.map((val: any) => val._id), true)
     let mandates = await getAllMandates()
     let addresses = await getAllAddresses()
+    let investmountAccounts = await getInvestmentAccountsByInvestorProfileIds(data.map((val: any) => val._id))
+    let investmentAccountReports = await getInvestmentAccountReportsByMFInvestmentAccountIds(investmountAccounts.map((val: any) => val._id))
+
+    let investAccountMap = new Map()
+    investmountAccounts.forEach((inv: any) => {
+        investAccountMap.set(inv.investorProfileId.toString(), inv._id.toString())
+    })
 
     let investors = data.map((val: any) => {
 
@@ -36,15 +44,16 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
         let userAddresses = addresses.find((address: any) => address.investorProfileId.toString() === val._id.toString());
 
         let userInfoObj = val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS ? {
-                id: val._id,
-                name: val.name
-            } : {
-                id: val._id,
-                name: val.name
-            }
-        
-        let foldingInfo = investments.find((inv: any) => inv.investorId.toString() === val._id.toString())
-        
+            id: val._id,
+            name: val.name
+        } : {
+            id: val._id,
+            name: val.name
+        }
+
+        let mfInvestmentAccountId = investAccountMap.get(val._id.toString())
+        let investAccountInfo = investmentAccountReports.find((inv: any) => inv.mfInvestmentAccountId.toString() === mfInvestmentAccountId)
+
         return {
             ...userInfoObj,
             pan: val.pan,
@@ -60,11 +69,10 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
             } : null,
             isMember: val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS,
             dateOfBirth: formatISODate(val.dateOfBirth),
-            investedAmount: foldingInfo?.totalInvested || 0,
-            totalFunds: foldingInfo?.totalFunds || 0,
-            currentValue: foldingInfo?.currentValue || 0,
-            change: foldingInfo?.currentValue - foldingInfo?.totalInvested || 0,
-            percentChange: foldingInfo?.totalInvested ? ((foldingInfo?.currentValue - foldingInfo?.totalInvested) / foldingInfo?.totalInvested) * 100 : 0,
+            investedAmount: investAccountInfo?.investaccountGains?.investedAmount || 0,
+            currentValue: investAccountInfo?.investaccountGains?.currentValue || 0,
+            change: investAccountInfo?.investaccountGains?.unrealizedGain || 0,
+            percentChange: investAccountInfo?.investaccountGains?.absoluteReturn || 0,
             banks: userBankAccounts.map((bankAccount: any) => ({
                 id: bankAccount._id,
                 primaryAccountHolderName: bankAccount.primaryAccountHolderName,
