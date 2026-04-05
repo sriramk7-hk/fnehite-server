@@ -1,5 +1,9 @@
 import DB from "../../utils/db";
 import constants from "../../constants";
+import TransactionModel from "../transactionmasters/transactionmaster";
+import OrderModel from "../transactionmasters/ordermaster";
+import { AppError } from "../../utils/error-handler";
+import HttpStatus from "http-status";
 
 const mongoose = DB.getInstance();
 const ObjectId = mongoose.Types.ObjectId;
@@ -133,6 +137,30 @@ export const getTotalInvestmentByInvestorIds = async (investorIds: typeof Object
 };
 
 /**
+ * Checks if a specific folio has any transactions belonging to an order that is linked to a goal.
+ */
+async function isFolioLinkedToGoal(folioNumber: string, fundId: string, investorId: string): Promise<boolean> {
+    if (!folioNumber) return false;
+
+    const txs = await TransactionModel.find({
+        folioNumber: folioNumber,
+        fundId: DB.getObjectId(fundId),
+        investorId: DB.getObjectId(investorId)
+    }).lean();
+
+    if (txs.length === 0) return false;
+
+    const orderIds = txs.map(tx => tx.orderId);
+
+    const linkedOrder = await OrderModel.findOne({
+        _id: { $in: orderIds },
+        isLinkedToGoal: true
+    }).lean();
+
+    return !!linkedOrder;
+}
+
+/**
  * Allocates a redemption amount across multiple folios.
  * @returns Array of folios and amounts to redeem, or empty array if total balance is insufficient.
  */
@@ -152,6 +180,12 @@ export async function allocateRedemptionAcrossFolios( investorId: string, fundId
     const availableInFolio = folio?.amount || 0;
 
     if (availableInFolio > 0) {
+      const isLinked = await isFolioLinkedToGoal(folio.folioNumber || "", fundId, investorId);
+      
+      if (isLinked) {
+          continue; // skip trying to redeem from this folio as it's locked to a goal
+      }
+
       const amountFromThisFolio = Math.min(availableInFolio, remainingToRedeem);
 
       allocation.push({
@@ -164,8 +198,7 @@ export async function allocateRedemptionAcrossFolios( investorId: string, fundId
   }
 
   if (remainingToRedeem > 0) {
-    console.error("Insufficient total balance across all folios.");
-    return [];
+    throw new AppError("Insufficient unrestricted balance. The requested amount cannot be redeemed as it is linked to a goal.", HttpStatus.BAD_REQUEST);
   }
 
   return allocation;

@@ -19,6 +19,17 @@ const CreateGoal = async (req: express.Request, res: express.Response, next: exp
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, goal })
 }
 
+const GetTotalGoalsForInvestor = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const investorId = req.params.investorid as string
+
+    let goals = await getGoalsByInvestorId(investorId)
+
+    let totalGoalAmount = goals.reduce((acc, goal) => acc + goal.targetAmount, 0)
+    let totalSavedAmount = goals.reduce((acc, goal) => acc + goal.currentAmount, 0)
+
+    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, totalGoals: goals.length, totalGoalAmount, totalSavedAmount })
+}
+
 const GetGoalById = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const goalId = req.params.goalid as string
 
@@ -68,4 +79,4 @@ const UpdateGoalOrders = async (req: express.Request, res: express.Response, nex
     }
 }
 
-export { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders }
+export { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor }

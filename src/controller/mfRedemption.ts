@@ -34,11 +34,14 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
         if (!investor) return next(new AppError('Investor profile not found', HttpStatus.NOT_FOUND));
         if (!fund) return next(new AppError('Fund not found', HttpStatus.NOT_FOUND));
 
+        let folios = await allocateRedemptionAcrossFolios(String(investor._id), String(fund._id), amount)
+
+
         const orderObj: any = {
             investorId: investor._id,
             orderType: ORDER_TYPE.LUMPSUM,
             totalAmount: amount || 0,
-            status: ORDER_STATUS.UNDER_REVIEW, 
+            status: ORDER_STATUS.UNDER_REVIEW,
             redemptionDetails: {
                 requestedUnits: units,
                 requestedAmount: amount
@@ -64,8 +67,6 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
 
         let investmentAccount = await getInvestmentAccountByInvestorProfile(String(investor?._id || ''));
 
-
-        let folios = await allocateRedemptionAcrossFolios(String(investor._id), String(fund._id), amount)
         const payload: any = {
             mf_investment_account: investmentAccount?.investaccountMasterId || "",
             scheme: fund.isin,
@@ -84,7 +85,7 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
             const externalRef = respData?.id || "";
             const oldExternalRedId = respData?.old_id
             if (externalRef) {
-                await updateTransactionById(String(newTx._id), { 
+                await updateTransactionById(String(newTx._id), {
                     mfRedemptionReferenceId: externalRef, status: TRANSACTION_STATUS.PENDING,
                     mfRedemptionOldReferenceId: oldExternalRedId
                 });
@@ -117,14 +118,14 @@ const CompleteRedemption = async (req: express.Request, res: express.Response, n
         if (!tx) {
             return next(new AppError('Transaction not found for the given orderId', HttpStatus.BAD_REQUEST));
         }
-        
+
         try {
 
             let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(String(tx?.investorId));
             let emailMaster = await getOneEmailMasterByInvestorId(String(tx?.investorId));
 
-            await updateMFRedemption({ 
-                id: tx.mfRedemptionReferenceId, 
+            await updateMFRedemption({
+                id: tx.mfRedemptionReferenceId,
                 state: ORDER_STATUS.CONFIRMED,
                 consent: {
                     email: emailMaster?.email,
@@ -133,10 +134,7 @@ const CompleteRedemption = async (req: express.Request, res: express.Response, n
                 }
             });
 
-            await removeFromHolding(String(tx.investorId), String(tx.fundId), Number(tx.amount), 0);
-
-            await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS });
-            const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.SUCCESSFUL, isConsentUpdated: true });
+            await updateOrderById(String(orderId), { isConsentUpdated: true });
 
         } catch (e: any) {
             logger.error('Error updating redemption transaction or holdings for tx', { txId: String(tx._id), error: e });

@@ -6,6 +6,7 @@ import { updateOrderById } from "../models/transactionmasters/ordermaster";
 import { getTransactionByMfPurchaseReferenceId, updateTransactionById, getTransactionByMfRedemptionReferenceId } from "../models/transactionmasters/transactionmaster";
 import fintechPrimitives from "../constants/fintech-primitives";
 import { ORDER_STATUS, TRANSACTION_STATUS } from "../enums/transaction";
+import { removeFromHolding } from "../models/investormasters/holdingsmaster";
 
 export const REDEMPTION_EVENTS = {
     MF_REDEMPTION_CREATED: "mf_redemption.created",
@@ -32,6 +33,8 @@ const handleRedemptionUpdate = async (redemptionId: string, redemptionObj: any) 
     let updateObj: Record<string, any> = { status };
     let transaction = await getTransactionByMfRedemptionReferenceId(redemptionId);
     if (transaction) {
+        await removeFromHolding(String(transaction.investorId), String(transaction.fundId), Number(transaction.amount), 0);
+        await updateTransactionById(String(transaction._id), { status: TRANSACTION_STATUS.SUCCESS });
         await updateOrderById(String(transaction.orderId), updateObj);
     }
 }

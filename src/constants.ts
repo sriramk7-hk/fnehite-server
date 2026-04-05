@@ -26,7 +26,9 @@ const RELATIONAL_DB_NAMES = {
     GOALS: "goals",
     WEBHOOKS_NOTIFICATIONS: "webhooksnotifications",
     WEBHOOKS_EVENTS: "webhooksevents",
-    INVESTMENT_ACCOUNT: "investmentaccount"
+    INVESTMENT_ACCOUNT: "investmentaccount",
+    MEDIA: "media",
+    MEMORIES: "memories"
 }
 
 const ERROR_TYPES = {
