@@ -254,11 +254,13 @@ const CreatePayment = async (req: express.Request, res: express.Response, next: 
             }
 
             let paymentObj = await getLastestPaymentByUniqueBundleOrderId(String(orderId));
-            if (paymentObj && paymentObj.status === PAYMENT_STATUS.PENDING) {
-                return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, tokenUrl: paymentObj.tokenUrl });
-            } else if (paymentObj && paymentObj.status === PAYMENT_STATUS.SUCCESS) {
-                next(new AppError('Payment already completed for this order', HttpStatus.BAD_REQUEST));
-                return;
+            if (paymentObj) {
+                if (paymentObj.status === PAYMENT_STATUS.SUCCESS) {
+                    next(new AppError('Payment already completed for this order', HttpStatus.BAD_REQUEST));
+                    return;
+                } else if (paymentObj.status !== PAYMENT_STATUS.FAILED && paymentObj.tokenUrl) {
+                    return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, tokenUrl: paymentObj.tokenUrl });
+                }
             }
 
             let totalAmount = orders.reduce((sum, order) => sum + parseFloat(String(order.totalAmount)), 0);
@@ -318,11 +320,13 @@ const CreatePayment = async (req: express.Request, res: express.Response, next: 
         }
 
         let paymentObj = await getLastestPaymentByOrderId(String(orderId));
-        if (paymentObj && paymentObj.status === PAYMENT_STATUS.PENDING) {
-            return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, tokenUrl: paymentObj.tokenUrl });
-        } else if (paymentObj && paymentObj.status === PAYMENT_STATUS.SUCCESS) {
-            next(new AppError('Payment already completed for this order', HttpStatus.BAD_REQUEST));
-            return;
+        if (paymentObj) {
+            if (paymentObj.status === PAYMENT_STATUS.SUCCESS) {
+                next(new AppError('Payment already completed for this order', HttpStatus.BAD_REQUEST));
+                return;
+            } else if (paymentObj.status !== PAYMENT_STATUS.FAILED && paymentObj.tokenUrl) {
+                return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, tokenUrl: paymentObj.tokenUrl });
+            }
         }
 
         let transaction = await getTransactionById(String(transactionId));

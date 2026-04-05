@@ -293,6 +293,7 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                     fundId: item?.fundId?._id,
                     amount: parseFloat(String(item?.amount || order.totalAmount)),
                     statusText: ORDER_STATUS_TEXT[order.status] || order.status,
+                    status: order.status,
                     isPending: order.status === ORDER_STATUS.PENDING,
                     isFailed: order.status === ORDER_STATUS.FAILED,
                     isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,
