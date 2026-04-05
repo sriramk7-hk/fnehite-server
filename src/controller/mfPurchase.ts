@@ -100,11 +100,12 @@ const GetOrderReviewStatus = async (req: express.Request, res: express.Response,
 
             let isReviewCompleted = orders.every(order => order.status === ORDER_STATUS.PENDING);
             let totalAmount = orders.reduce((sum, order) => sum + parseFloat(String(order.totalAmount)), 0);
+            let isConsentUpdated = orders.every(order => order.isConsentUpdated)
 
             let orderDetails = {
                 amount: totalAmount,
             }
-            return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId, isReviewCompleted: isReviewCompleted, orderDetails });
+            return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId, isReviewCompleted: isReviewCompleted, orderDetails, isConsentUpdated });
         }
 
         const order = await getOrderById(String(orderId));
@@ -114,11 +115,12 @@ const GetOrderReviewStatus = async (req: express.Request, res: express.Response,
         }
 
         let isReviewCompleted = order.status === ORDER_STATUS.PENDING;
+        let isConsentUpdated = order.isConsentUpdated ? true : false
 
         let orderDetails = {
             amount: parseFloat(String(order.totalAmount)),
         }
-        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId, isReviewCompleted: isReviewCompleted, orderDetails });
+        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId, isReviewCompleted: isReviewCompleted, orderDetails, isConsentUpdated });
 
     } catch (error: any) {
         logger.error('GetOrderReviewStatus error', error);

@@ -34,7 +34,7 @@ async function InitializeServer() {
 
 		// mfp_f69e042267144236aa19b2bc929276fe
 		// let res = await FintechPrimitivesServiceClient.post('/v2/mf_purchases/mfp_1e9c83f21389467c9714f30a77274a67/retry')
-		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchases')
+		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchases?plan=mfpp_ab91cc77ef3440eba822817896331852')
 
 
 		// let res = await FintechPrimitivesServiceClient.patch('/v2/mf_purchases', {
@@ -95,7 +95,7 @@ async function InitializeServer() {
 		// 	mf_investment_account: "mfia_536705f3ab5b421f97b1f76e7182c952"
 		// })
 
-		// console.log("Response Data", res.data?.data?.rows)
+		// console.log("Response Data", res.data)
 
 	} catch (error: any) {
 		if (error.response) {

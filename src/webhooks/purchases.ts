@@ -2,12 +2,13 @@ import { Request, Response, NextFunction } from "express";
 import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
 import { createWebhooksEvent, getEventByMasterId } from "../models/webhooksevent";
-import { updateOrderById } from "../models/transactionmasters/ordermaster";
+import { updateOrderById, getOrderById } from "../models/transactionmasters/ordermaster";
 import { getTransactionByMfPurchaseReferenceId, updateTransactionById } from "../models/transactionmasters/transactionmaster";
 import fintechPrimitives from "../constants/fintech-primitives";
 import { ORDER_STATUS, TRANSACTION_STATUS } from "../enums/transaction";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { addToHolding, updateHoldingsFolio } from "../models/investormasters/holdingsmaster";
+import { increaseGoalCurrentAmount } from "../models/investormasters/goalmaster";
 
 export const PURCHASE_EVENTS = {
     MF_PURCHASE_CREATED: "mf_purchase.created",
@@ -44,9 +45,22 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
         } else if (status === ORDER_STATUS.SUCCESSFUL) {
             let fund = await getFundByISIN(isin)
             // update holding: add invested amount and units (if computed)
+            let order = await getOrderById(String(transaction.orderId))
+            if (order?.isLinkedToGoal) {
+                await increaseGoalCurrentAmount(String(order?.goalId), Number(transaction.amount));
+            } else if (order?.isSIPPlanOrder) {
+                let plan = await getOrderById(String(order?.sipPlanOrderId))
+                if (plan?.isLinkedToGoal) {
+                    await increaseGoalCurrentAmount(String(plan?.goalId), Number(transaction.amount));
+                }
+            }
             await addToHolding(String(transaction.investorId), String(transaction.fundId), Number(transaction.amount), 0);
             await updateHoldingsFolio(String(fund?._id), String(transaction?.investorId), folioNumber, amount)
             await updateTransactionById(String(transaction?._id), { folioNumber });
+        }
+
+        if (purchaseObj?.consent?.email) {
+            updateObj.isConsentUpdated = true
         }
         await updateOrderById(String(transaction.orderId), updateObj);
     }

@@ -23,7 +23,7 @@ const WITH_TOKEN = (router: express.Router) => {
     router.get("/fetch/orders/linkable/:investorId", CatchAsync(GetLinkableOrdersForInvestor))
 
     // Reports
-    router.get("/reports/investment-returns/:investorId", CatchAsync(FetchAndSyncInvestmentAccountReturns))
+    router.get("/reports/investment-returns/:investorId", cacheMiddleware(constants.REDIS_TIME_DURATIONS.ONE_DAY), CatchAsync(FetchAndSyncInvestmentAccountReturns))
     router.get("/reports/scheme-returns/:investorId", CatchAsync(FetchAndSyncSchemeWiseReturns))
     router.get("/reports/fund-scheme-aum", CatchAsync(FetchAndSyncFundSchemeCategoryWiseAumSummary))
 

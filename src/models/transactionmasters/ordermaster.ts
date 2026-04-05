@@ -84,7 +84,7 @@ export const getActiveSIPOrders = async () => {
 
 export const getOrdersByGoalIds = async (ids: string[]) => {
     const idObjs = ids.map(id => DB.getObjectId(id));
-    return await OrderModel.find({ goalId: { $in: idObjs } });
+    return await OrderModel.find({ goalId: { $in: idObjs } }).populate('items.fundId');
 }
 
 export const updateOrdersByIds = async (ids: string[], updateObj: Record<string, any>) => {
@@ -162,14 +162,14 @@ export const getSIPOrdersForInvestor = async (investorId: string) => {
     return await OrderModel.find({ investorId: idObj, orderType: ORDER_TYPE.SIP }).populate('items.fundId').sort({ placedAt: -1 });
 }
 
-export const getPendingOrdersForInvestors = async (investorId: string) => {
-    const idObj = DB.getObjectId(investorId);
-    return await OrderModel.find({ investorId: idObj, status: { $nin: [ORDER_STATUS.SUCCESSFUL, ORDER_STATUS.CANCELLED] } }).populate(['items.fundId', 'bundleId']).sort({ placedAt: -1 });
-}
-
 export const getSIPPlanOrdersForInvestor = async (investorId: string) => {
     const idObj = DB.getObjectId(investorId);
-    return await OrderModel.find({ mfPurchasePlanReferenceId: { $ne: null }, investorId: idObj, orderType: ORDER_TYPE.SIP }).populate('items.fundId').sort({ placedAt: -1 });
+    return await OrderModel.find({ mfPurchasePlanReferenceId: { $ne: null }, investorId: idObj, orderType: ORDER_TYPE.SIP }).populate(['items.fundId', 'goalId']).sort({ placedAt: -1 });
+}
+
+export const getPendingOrdersForInvestors = async (investorId: string) => {
+    const idObj = DB.getObjectId(investorId);
+    return await OrderModel.find({ orderType: ORDER_TYPE.LUMPSUM, investorId: idObj, status: { $nin: [ORDER_STATUS.SUCCESSFUL, ORDER_STATUS.CANCELLED] } }).populate(['items.fundId', 'bundleId', 'goalId', 'sipPlanOrderId']).sort({ placedAt: -1 });
 }
 
 export const getSIPOrdersForPlans = async (orderIds: string[]) => {

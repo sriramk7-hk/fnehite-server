@@ -120,7 +120,6 @@ const GetSIPForInvestors = async (req: express.Request, res: express.Response, n
 
         let sipOrders = await getSIPOrdersForPlans(sipPlans.map((plan: any) => String(plan._id)))
 
-        console.log("SIP Orders", sipPlans)
         let transactionsBasedOnOrders = await getTransactionsByOrderIds(sipOrders.map((order: any) => String(order._id)));
 
         let transformedOrders = TransformSIPOrders(sipPlans, sipOrders, transactionsBasedOnOrders);

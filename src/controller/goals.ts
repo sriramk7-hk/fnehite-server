@@ -3,7 +3,7 @@ import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
 import { createGoal, getGoalsByInvestorId, updateGoalById, getGoalById } from "../models/investormasters/goalmaster";
-import { assignGoalToOrders, getOrdersByGoalIds, getOrdersLinkedWithGoals } from "../models/transactionmasters/ordermaster";
+import { assignGoalToOrders, unassignOrdersFromGoal, getOrdersByGoalIds, getOrdersLinkedWithGoals } from "../models/transactionmasters/ordermaster";
 import { TransformGoalsOrders } from "../logic/orders";
 
 const CreateGoal = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -41,4 +41,31 @@ const GetGoals = async (req: express.Request, res: express.Response, next: expre
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, goals: transformedGoals })
 }
 
-export { CreateGoal, GetGoals, GetGoalById }
+const UpdateGoalOrders = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const goalId = req.params.goalid as string;
+    const { linkOrderIds, unlinkOrderIds } = req.body as any;
+
+    if (!goalId) {
+        return next(new AppError('Goal ID is required', HttpStatus.BAD_REQUEST));
+    }
+
+    try {
+        if (unlinkOrderIds && unlinkOrderIds.length > 0) {
+            await unassignOrdersFromGoal(unlinkOrderIds, goalId);
+        }
+
+        if (linkOrderIds && linkOrderIds.length > 0) {
+            await assignGoalToOrders(linkOrderIds, goalId);
+        }
+
+        const goal = await getGoalById(goalId);
+        const orders = await getOrdersByGoalIds([goalId]);
+        const transformedGoals = TransformGoalsOrders([goal], orders);
+
+        res.status(HttpStatus.OK).send({ message: constants.SUCCESS, goal: transformedGoals[0] });
+    } catch (error: any) {
+        return next(new AppError(error.message || 'Failed to update goal assignments', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
+
+export { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders }

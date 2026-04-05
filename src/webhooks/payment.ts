@@ -32,6 +32,8 @@ const handlePaymentUpdate = async (paymentId: number, object: Record<string, any
     let status = object.status.toLowerCase();
     let updateObj: Record<string, any> = { status };
     let payment = await getPaymentByMasterId(paymentId);
+
+    console.log(object)
     if (payment) {
         if (status === PAYMENT_STATUS.FAILED) {
             updateObj.errorReason = object.failed_reason || "Payment failed";

@@ -168,6 +168,8 @@ export const TransformSIPOrders = (plans: any, orders: any, transactions: any) =
                 paymentStatus: tx?.paymentId?.status,
                 date: formatISODate(tx?.placedAt),
             })) : [],
+            isLinkedToGoal: !!plan?.goalId,
+            goalName: plan?.goalId?.goalName || "",
             placedAt: plan?.placedAt
         }
     })
@@ -277,6 +279,8 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                         isFailed: order.status === ORDER_STATUS.FAILED,
                         isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,
                         investmentType: order.orderType,
+                        isLinkedToGoal: !!order?.goalId,
+                        goalName: order?.goalId?.goalName || "",
                         date: order?.placedAt,
                         orders: [fundData]
                     });
@@ -292,8 +296,12 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                     isPending: order.status === ORDER_STATUS.PENDING,
                     isFailed: order.status === ORDER_STATUS.FAILED,
                     isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,
+                    isPaymentPending: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.PENDING,
                     investmentType: order.orderType,
-                    date: order?.placedAt
+                    isLinkedToGoal: !!order?.goalId,
+                    goalName: order?.goalId?.goalName || "",
+                    date: order?.placedAt,
+                    isSIPPlanOrder: order?.isSIPPlanOrder
                 })
             }
         }
@@ -358,7 +366,7 @@ export const TransformGoalsOrders = (goals: any, orders: any) => {
                         orderId: val?._id,
                         date: val?.placedAt,
                         status: val?.status,
-                        fundName: item?.fundId?.fundName || item?.fundId?.schemeName,
+                        fundName: item?.fundId?.schemeName,
                         fundId: item?.fundId?._id,
                         amount: parseFloat(String(item?.amount))
                     }
@@ -368,7 +376,7 @@ export const TransformGoalsOrders = (goals: any, orders: any) => {
                         amount: parseFloat(String(item?.amount)),
                         date: val?.placedAt,
                         status: val?.status,
-                        fundName: item?.fundId?.fundName || item?.fundId?.schemeName,
+                        fundName: item?.fundId?.schemeName,
                         fundId: item?.fundId?._id,
                         isSIP: true,
                         sipFrequency: val?.sipDetails?.frequency
