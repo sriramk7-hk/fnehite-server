@@ -8,30 +8,32 @@ import constants from "../constants";
 import profileConstants from "../constants/profile";
 import * as AuthType from "../types/auth"
 import { isMinor } from "../utils/util";
-import { InitializeInvestorProfileMember } from "../logic/users";
+import { InitializeInvestorProfileMinorMember, InitializeInvestorProfile } from "../logic/users";
 import { getProfileByUserId } from "../models/investormasters/investorprofilemaster";
 
 const CreateMember = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const b = req.body
     let { userInfoId: parentId } = req.user as AuthType.UserType;
 
-     if (!isMinor(b.birthday)) {
-        next(new AppError("Only minors can be added as members", HttpStatus.BAD_REQUEST));
-        return;
+    let member = await createMember({ userName: `${b.firstName} ${b.lastName}`, parentId })
+    if (!isMinor(b.birthday)) {
+        await InitializeInvestorProfile({ ...b, _id: member._id }, true);
+        return res.status(HttpStatus.OK).send({ message: constants.SUCCESS });
     }
 
     let gaurdian = await getProfileByUserId(parentId)
-    let member = await createMember({ userName: `${b.firstName} ${b.lastName}`, parentId })
-    await InitializeInvestorProfileMember({ ...b, _id: member._id, 
+
+    await InitializeInvestorProfileMinorMember({
+        ...b, _id: member._id,
         guardianName: gaurdian ? gaurdian.name : undefined,
         guardianBirthday: gaurdian ? gaurdian.dateOfBirth : undefined,
         guardianPan: gaurdian ? gaurdian.pan : undefined
-     });
+    }, b.nominee);
 
     // TO-DO: When Login Functionality is implemented
     // let profile = await createProfile(profileConstants.MEMBER)
     // await createAuthorisation({ userId: b.email, password: b.password, userInfo: member._id, userType: constants.RELATIONAL_DB_NAMES.MEMBERS, profileId: profile._id })
-    
+
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS })
 }
 
@@ -41,7 +43,7 @@ const GetMembersByParentId = async (req: express.Request, res: express.Response,
         next(new AppError("Please provide valid parent id", HttpStatus.BAD_REQUEST));
         return;
     }
-    
+
     let members = await getAllMembersByParentId(parentId)
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, members })
 }
@@ -52,7 +54,7 @@ const GetMembersByParentIdToken = async (req: express.Request, res: express.Resp
         next(new AppError("Please provide valid parent id", HttpStatus.BAD_REQUEST));
         return;
     }
-    
+
     let members = await getAllMembersByParentId(parentId)
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, members })
 }
@@ -63,7 +65,7 @@ const GetMemberById = async (req: express.Request, res: express.Response, next: 
         next(new AppError("Please provide valid member id", HttpStatus.BAD_REQUEST));
         return;
     }
-    
+
     let member = await getMemberInfoById(_id)
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, member })
 }

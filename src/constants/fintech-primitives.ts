@@ -47,7 +47,7 @@ const ENDPOINTS = {
 	CREATE_PATCH_MF_ORDER: `/${ENDPOINT_VERSION}/mf_purchases`,
 	GET_MF_ORDER: (id: string) => `/${ENDPOINT_VERSION}/mf_purchases/${id}`,
 	CREATE_PATCH_BATCH_MF_ORDER: `${ENDPOINT_VERSION}/mf_purchases/batch`,
-
+	CREATE_PATCH_RELATED_PARTIES: `${ENDPOINT_VERSION}/related_parties`,
 	CREATE_PATCH_REDEMPTION_ORDER: `/${ENDPOINT_VERSION}/mf_redemptions`,
 
 	CREATE_PATCH_PURCHASE_PLAN_SIP: `/${ENDPOINT_VERSION}/mf_purchase_plans`,

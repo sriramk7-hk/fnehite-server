@@ -37,15 +37,7 @@ async function InitializeServer() {
 		// let res = await FintechPrimitivesServiceClient.get('/v2/mf_purchases?plan=mfpp_ab91cc77ef3440eba822817896331852')
 
 
-		// let res = await FintechPrimitivesServiceClient.patch('/v2/mf_purchases', {
-		// 	id: "mfp_9390e3c6b61548e1b20bf8c3cc012e4b",
-		// 	state: "confirmed"
-		// 	// "consent": {
-		// 	// 	"email": "mfp@cybrilla.com",
-		// 	// 	"isd_code": "91",
-		// 	// 	"mobile": "9008580644"
-		// 	// }
-		// })
+		// let res = await FintechPrimitivesServiceClient.get('/v2/investor_profiles/invp_5a021a2e55704bcfb98286b5af05db28')
 
 		// let res = await FintechPrimitivesServiceClient.post('/v2/related_parties', {
 		// 	"profile": "invp_7e377f908c814e1d8ffea4b37bc9f36c",
@@ -54,7 +46,7 @@ async function InitializeServer() {
 		// 	"relationship": "brother"
 		// })
 
-		// let res = await FintechPrimitivesServiceClient.get('/v2/related_parties/relp_eb2da4019f5245e695b07b2c0308545')
+		// let res = await FintechPrimitivesServiceClient.get('/v2/related_parties?profile=invp_98ed035c20b9431aa368586c3b1d83fb')
 
 		// let res = await FintechPrimitivesServiceClient.post('/api/kyc/check', {
 		// "pan": "LLJPK3751M"
@@ -93,6 +85,13 @@ async function InitializeServer() {
 
 		// let res = await FintechPrimitivesServiceClient.post('/v2/transactions/reports/scheme_wise_returns', {
 		// 	mf_investment_account: "mfia_536705f3ab5b421f97b1f76e7182c952"
+		// })
+
+		// let res = await FintechPrimitivesServiceClient.post('/v2/phone_numbers', {
+		// 	"profile": "invp_98ed035c20b9431aa368586c3b1d83fb",
+		// 	"isd": "91",
+		// 	"number": "9042046701",
+		// 	"belongs_to": "guardian"
 		// })
 
 		// console.log("Response Data", res.data)

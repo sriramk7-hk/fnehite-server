@@ -43,7 +43,7 @@ export const TransformRawHoldings = async (rawHoldings: any, investorId: string)
             isin: isin,
             category: (holding.fundId.category || '').toUpperCase(),
             subCategory: (holding.fundId.subCategory || '').toUpperCase(),
-            amcLogo: holding.fundId.amcId?.image || '',
+            logo: holding.fundId.amcId?.image || '',
             allocationPercentage: allocationPercentage,
             invested: report?.investedAmount || 0,
             currentValue: report?.currentValue || 0,

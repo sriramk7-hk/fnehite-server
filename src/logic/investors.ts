@@ -73,6 +73,7 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
             currentValue: investAccountInfo?.investaccountGains?.currentValue || 0,
             change: investAccountInfo?.investaccountGains?.unrealizedGain || 0,
             percentChange: investAccountInfo?.investaccountGains?.absoluteReturn || 0,
+            xirr: investAccountInfo?.investaccountGains?.xirr || 0,
             banks: userBankAccounts.map((bankAccount: any) => ({
                 id: bankAccount._id,
                 primaryAccountHolderName: bankAccount.primaryAccountHolderName,

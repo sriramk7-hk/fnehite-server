@@ -12,6 +12,7 @@ const InvestorProfileSchema = new mongoose.Schema({
     investorProfileId: { type: String, required: false, unique: true },
     investoryType: { type: String, required: false, default: INVESTOR_TYPE },
     taxStatus: { type: String, required: false, enum: Object.values(TAX_STATUS), default: TAX_STATUS.RESIDENT_INDIVIDUAL },
+    isMinor: { type: Boolean, required: false, default: false },
     name: { type: String, required: true },
     dateOfBirth: { type: Date, required: true, set: (d: any) => d instanceof Date ? formatISODate(d) : d },
     userType: { type: String, enum: [constants.RELATIONAL_DB_NAMES.USERS, constants.RELATIONAL_DB_NAMES.MEMBERS], required: true },
@@ -35,6 +36,18 @@ const InvestorProfileSchema = new mongoose.Schema({
     isPANVerified: { type: Boolean, required: false, default: false },
     isBankAccountVerified: { type: Boolean, required: false, default: false },
     isKycVerified: { type: Boolean, required: false, default: false },
+    nominee1: {
+        relatedPartyId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.RELATED_PARTIES },
+        share: { type: Number, required: false }
+    },
+    nominee2: {
+        relatedPartyId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.RELATED_PARTIES },
+        share: { type: Number, required: false }
+    },
+    nominee3: {
+        relatedPartyId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.RELATED_PARTIES },
+        share: { type: Number, required: false }
+    }
 }, { timestamps: true })
 
 const investorProfileModal = mongoose.model(constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE, InvestorProfileSchema);

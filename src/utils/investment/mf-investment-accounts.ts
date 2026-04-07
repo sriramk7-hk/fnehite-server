@@ -11,10 +11,10 @@ async function getMfInvestmentAccountById(mfInvestmentId: string) {
 }
 
 async function createMfInvestmentAccount(payload: any) {
-  
+
   const res = await FintechPrimitivesServiceClient.post(
     fintechPrimitives.ENDPOINTS.CREATE_PATCH_MF_INVESTMENT_ACCOUNT,
-    {...payload}
+    { ...payload }
   );
   if (res && res.data) return res.data;
   throw new Error("Unexpected response from fintech primitives when creating MF investment account");
@@ -24,12 +24,12 @@ async function updateMfInvestmentAccount(id: string, payload: any) {
   if (!id) throw new Error("Missing MF investment account id");
   try {
     const res = await FintechPrimitivesServiceClient.patch(
-    fintechPrimitives.ENDPOINTS.CREATE_PATCH_MF_INVESTMENT_ACCOUNT,
-      {id, ...payload}
+      fintechPrimitives.ENDPOINTS.CREATE_PATCH_MF_INVESTMENT_ACCOUNT,
+      { id, ...payload }
     );
     if (res && res.data) return res.data;
   } catch (err: any) {
-    console.error("Error in updateMfInvestmentAccount:", err?.response?.data);
+    console.error("Error in updateMfInvestmentAccount:", err?.response?.data?.errors);
     throw new Error("Unexpected response from fintech primitives when updating MF investment account");
   }
 }

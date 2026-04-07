@@ -153,6 +153,7 @@ export const TransformSIPOrders = (plans: any, orders: any, transactions: any) =
             id: plan?._id,
             isActive: plan?.sipDetails.isActive ? true : false,
             funds: plan?.items.map((item: any) => ({
+                logo: item?.fundId?.amcId?.image,
                 name: item?.fundId?.schemeName,
                 amount: parseFloat(item?.amount),
             })),
@@ -257,7 +258,8 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
 
             if (order.uniqueBundleOrderId) {
                 const fundData = {
-                    fundName: item?.fundId?.fundName || item?.fundId?.schemeName || "Unknown Fund",
+                    logo: item?.fundId?.amcId?.image,
+                    fundName: item?.fundId?.schemeName || "Unknown Fund",
                     status: ORDER_STATUS_TEXT[order.status] || order.status,
                     amount: parseFloat(String(order.totalAmount || 0))
                 };
@@ -271,6 +273,7 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                         isBundleOrder: true,
                         orderId: order.uniqueBundleOrderId,
                         transactionId: null,
+                        logo: item?.fundId?.amcId?.image,
                         fundName: order.bundleId?.schemeName || "Bundle Purchase",
                         fundId: order.bundleId?._id || order.bundleId,
                         amount: parseFloat(String(order.totalAmount || 0)),
@@ -289,8 +292,9 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                 processedOrders.push({
                     orderId: order?._id,
                     transactionId: transactionForOrder?._id || "",
-                    fundName: item?.fundId?.fundName || item?.fundId?.schemeName,
+                    fundName: item?.fundId?.schemeName,
                     fundId: item?.fundId?._id,
+                    logo: item?.fundId?.amcId?.image,
                     amount: parseFloat(String(item?.amount || order.totalAmount)),
                     statusText: ORDER_STATUS_TEXT[order.status] || order.status,
                     status: order.status,
@@ -326,13 +330,15 @@ export const TransformLinkableOrders = (orders: any) => {
         if (order?.orderType === ORDER_TYPE.LUMPSUM && !order?.isSIPPlanOrder) {
             transformedOrders.push({
                 orderId: order?._id,
-                fundName: item?.fundId?.fundName || item?.fundId?.schemeName,
+                fundName: item?.fundId?.schemeName,
+                logo: item?.fundId?.amcId?.image,
                 amount: parseFloat(String(item?.amount)),
             })
         } else if (order?.orderType === ORDER_TYPE.SIP) {
             transformedOrders.push({
                 orderId: order?._id,
-                fundName: item?.fundId?.fundName || item?.fundId?.schemeName,
+                fundName: item?.fundId?.schemeName,
+                logo: item?.fundId?.amcId?.image,
                 amount: parseFloat(String(item?.amount)),
                 isSIP: true,
                 sipFrequency: order?.sipDetails?.frequency
@@ -368,6 +374,7 @@ export const TransformGoalsOrders = (goals: any, orders: any) => {
                         date: val?.placedAt,
                         status: val?.status,
                         fundName: item?.fundId?.schemeName,
+                        logo: item?.fundId?.amcId?.image,
                         fundId: item?.fundId?._id,
                         amount: parseFloat(String(item?.amount))
                     }
@@ -377,6 +384,7 @@ export const TransformGoalsOrders = (goals: any, orders: any) => {
                         amount: parseFloat(String(item?.amount)),
                         date: val?.placedAt,
                         status: val?.status,
+                        logo: item?.fundId?.amcId?.image,
                         fundName: item?.fundId?.schemeName,
                         fundId: item?.fundId?._id,
                         isSIP: true,

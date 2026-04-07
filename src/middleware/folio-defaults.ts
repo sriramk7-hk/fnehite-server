@@ -11,7 +11,8 @@ import { updateMfInvestmentAccount } from '../utils/investment/mf-investment-acc
 
 export const CheckInvestorReadiness = async (req: Request, res: Response, next: NextFunction) => {
 	try {
-		const { investorProfileId } = req.user as any;
+		const investorProfileId = req.headers.investorprofileid as string
+
 		if (!investorProfileId) {
 			return next(new AppError('Missing investorProfileId in user context', HttpStatus.BAD_REQUEST));
 		}
@@ -57,15 +58,16 @@ export const CheckInvestorReadiness = async (req: Request, res: Response, next: 
 		// If any updates found, update folioDefaults
 		if (Object.keys(updates).length > 0) {
 			await updateInvestmentAccountMaster(String(investmentAccount?._id), { folioDefaults: { ...folioDefaults, ...updates } });
-			
-            await updateMfInvestmentAccount(investmentAccount?.investaccountMasterId || '', { folio_defaults: 
-                { 
-                    communication_email_address: updates.communicationEmail || folioDefaults.communicationEmail || "",
-                    communication_mobile_number: updates.communicationPhone || folioDefaults.communicationPhone || "",
-                    communication_address: updates.communicationAddress || folioDefaults.communicationAddress || "",
-                    payout_bank_account: updates.payoutBankAccount || folioDefaults.payoutBankAccount || ""
-                } 
-            });
+
+			await updateMfInvestmentAccount(investmentAccount?.investaccountMasterId || '', {
+				folio_defaults:
+				{
+					communication_email_address: updates.communicationEmail || folioDefaults.communicationEmail || "",
+					communication_mobile_number: updates.communicationPhone || folioDefaults.communicationPhone || "",
+					communication_address: updates.communicationAddress || folioDefaults.communicationAddress || "",
+					payout_bank_account: updates.payoutBankAccount || folioDefaults.payoutBankAccount || ""
+				}
+			});
 			investmentAccount = await getInvestmentAccountByInvestorProfile(investorProfileId);
 			folioDefaults = investmentAccount?.folioDefaults || {};
 		}

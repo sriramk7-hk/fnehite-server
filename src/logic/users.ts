@@ -12,6 +12,37 @@ import constants from "../constants";
 import { INVESTOR_TYPE, TAX_STATUS } from "../enums/investormasters";
 import { logger } from "../utils/logger";
 import fintechPrimitives from "../constants/fintech-primitives";
+import { createRelatedParties } from "../utils/investment/related-parties";
+import { createRelatedPartiesMaster } from "../models/investormasters/relatedparties";
+
+async function InitializeRelatedParties(investorProfileId: string, investorProfileIdDb: string, relatedPartyObj: any) {
+    try {
+        let resRelatedParty = await createRelatedParties({
+            profile: investorProfileId,
+            name: relatedPartyObj.name,
+            relationship: relatedPartyObj.relationship,
+            date_of_birth: formatISODate(relatedPartyObj.dateOfBirth),
+            pan: relatedPartyObj.pan,
+        })
+
+        if (resRelatedParty && resRelatedParty.id) {
+            let relatedPartyLocalData = await createRelatedPartiesMaster({
+                relatedPartyId: resRelatedParty.id,
+                investorProfileId: investorProfileIdDb,
+                name: relatedPartyObj.name,
+                relationship: relatedPartyObj.relationship,
+                dateOfBirth: relatedPartyObj.dateOfBirth,
+                pan: relatedPartyObj.pan,
+            });
+
+            return relatedPartyLocalData;
+        }
+    } catch (error: any) {
+        logger.error("Error initializing related party:", error.response?.data || error.message);
+    }
+
+    return null;
+}
 
 async function InitializeAddressMaster(investorProfileId: string, investorProfileIdDb: string, addressObj: any) {
     try {
@@ -49,7 +80,7 @@ async function InitializeAddressMaster(investorProfileId: string, investorProfil
 }
 
 async function InitializeEmailMaster(investorProfileId: string, investorProfileIdDb: string, email: string) {
-     let resEmailAddress = await createEmailAddress({
+    let resEmailAddress = await createEmailAddress({
         profile: investorProfileId,
         email: email
     })
@@ -83,7 +114,7 @@ async function InitializePhoneNumberMaster(investorProfileId: string, investorPr
     }
 }
 
-async function InitializeInvestorProfile(userObj: Record<string, any>) {
+async function InitializeInvestorProfile(userObj: Record<string, any>, isMember?: boolean) {
 
     // Used In Both Member and User Creation, so keeping it outside the controller for now. Can be moved to a separate service file if needed.
 
@@ -103,10 +134,10 @@ async function InitializeInvestorProfile(userObj: Record<string, any>) {
             tax_status: TAX_STATUS.RESIDENT_INDIVIDUAL,
             country_of_birth: fintechPrimitives.INDIA_ANSI_CODE,
             first_tax_residency: {
-				country: fintechPrimitives.INDIA_ANSI_CODE,
-				taxid_type: "pan",
-				taxid_number: userObj.pan
-			}
+                country: fintechPrimitives.INDIA_ANSI_CODE,
+                taxid_type: "pan",
+                taxid_number: userObj.pan
+            }
         })
 
         if (resInvestorProfile && resInvestorProfile.id) {
@@ -115,7 +146,7 @@ async function InitializeInvestorProfile(userObj: Record<string, any>) {
                 investorProfileId: resInvestorProfile.id,
                 name: `${userObj.firstName} ${userObj.lastName}`,
                 dateOfBirth: new Date(userObj.birthday),
-                userType: constants.RELATIONAL_DB_NAMES.USERS,
+                userType: isMember ? constants.RELATIONAL_DB_NAMES.MEMBERS : constants.RELATIONAL_DB_NAMES.USERS,
                 userInfo: userObj._id,
                 occupation: userObj.occupation,
                 pan: userObj.pan,
@@ -136,24 +167,26 @@ async function InitializeInvestorProfile(userObj: Record<string, any>) {
     }
 }
 
-const InitializeInvestorProfileMember = async (memberObj: Record<string, any>) => {
+const InitializeInvestorProfileMinorMember = async (memberObj: Record<string, any>, nomineeObj?: Record<string, any>) => {
     try {
-         let resInvestorProfile = await createInvestorProfile({
+        let resInvestorProfile = await createInvestorProfile({
             type: INVESTOR_TYPE,
             name: `${memberObj.firstName} ${memberObj.lastName}`,
             date_of_birth: formatISODate(new Date(memberObj.birthday)),
             gender: memberObj.gender,
             pan: memberObj.pan,
             ip_address: "",
+
+            tax_status: TAX_STATUS.RESIDENT_MINOR,
+
             guardian_name: memberObj.guardianName,
             guardian_date_of_birth: memberObj.guardianBirthday ? formatISODate(new Date(memberObj.guardianBirthday)) : undefined,
-            tax_status: TAX_STATUS.RESIDENT_MINOR,
             guardian_pan: memberObj.guardianPan,
         })
 
 
         if (resInvestorProfile && resInvestorProfile.id) {
-            await createProfile({
+            let investorprofile = await createProfile({
                 investorProfileId: resInvestorProfile.id,
                 name: `${memberObj.firstName} ${memberObj.lastName}`,
                 taxStatus: TAX_STATUS.RESIDENT_MINOR,
@@ -166,8 +199,19 @@ const InitializeInvestorProfileMember = async (memberObj: Record<string, any>) =
                 guardianDateOfBirth: memberObj.guardianBirthday,
                 guardianPan: memberObj.guardianPan,
             })
+
+            // TO BE IMPLEMENTATED IN FUTURE
+
+            // if (nomineeObj) {
+            //     await InitializeRelatedParties(resInvestorProfile.id, String(investorprofile._id), {
+            //         name: nomineeObj.name,
+            //         relationship: nomineeObj.relationship,
+            //         dateOfBirth: nomineeObj.dateOfBirth,
+            //         pan: nomineeObj.pan
+            //     })
+            // }
         }
-        
+
     } catch (error) {
         logger.error("Error initializing investor profile for member:", error);
     }
@@ -176,4 +220,4 @@ const InitializeInvestorProfileMember = async (memberObj: Record<string, any>) =
 
 
 
-export {  InitializeInvestorProfile, InitializeInvestorProfileMember, InitializeAddressMaster }
+export { InitializeInvestorProfile, InitializeInvestorProfileMinorMember, InitializeAddressMaster }

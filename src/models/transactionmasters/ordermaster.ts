@@ -56,6 +56,14 @@ OrderSchema.plugin(paginate)
 const OrderModel = mongoose.model(constants.RELATIONAL_DB_NAMES.ORDERS, OrderSchema);
 export default OrderModel
 
+const POPULATE_FUND_WITH_AMC = {
+    path: 'items.fundId',
+    populate: {
+        path: "amcId",
+        select: "name code image -_id"
+    }
+}
+
 export const createOrder = async (orderObj: Record<string, any>) => {
     return await OrderModel.create(orderObj);
 }
@@ -84,7 +92,7 @@ export const getActiveSIPOrders = async () => {
 
 export const getOrdersByGoalIds = async (ids: string[]) => {
     const idObjs = ids.map(id => DB.getObjectId(id));
-    return await OrderModel.find({ goalId: { $in: idObjs } }).populate('items.fundId');
+    return await OrderModel.find({ goalId: { $in: idObjs } }).populate(POPULATE_FUND_WITH_AMC);
 }
 
 export const updateOrdersByIds = async (ids: string[], updateObj: Record<string, any>) => {
@@ -159,26 +167,26 @@ export const bulkWriteOrders = async (operations: any[]) => {
 
 export const getSIPOrdersForInvestor = async (investorId: string) => {
     const idObj = DB.getObjectId(investorId);
-    return await OrderModel.find({ investorId: idObj, orderType: ORDER_TYPE.SIP }).populate('items.fundId').sort({ placedAt: -1 });
+    return await OrderModel.find({ investorId: idObj, orderType: ORDER_TYPE.SIP }).populate(POPULATE_FUND_WITH_AMC).sort({ placedAt: -1 });
 }
 
 export const getSIPPlanOrdersForInvestor = async (investorId: string) => {
     const idObj = DB.getObjectId(investorId);
-    return await OrderModel.find({ mfPurchasePlanReferenceId: { $ne: null }, investorId: idObj, orderType: ORDER_TYPE.SIP }).populate(['items.fundId', 'goalId']).sort({ placedAt: -1 });
+    return await OrderModel.find({ mfPurchasePlanReferenceId: { $ne: null }, investorId: idObj, orderType: ORDER_TYPE.SIP }).populate([POPULATE_FUND_WITH_AMC, 'goalId']).sort({ placedAt: -1 });
 }
 
 export const getPendingOrdersForInvestors = async (investorId: string) => {
     const idObj = DB.getObjectId(investorId);
-    return await OrderModel.find({ orderType: ORDER_TYPE.LUMPSUM, investorId: idObj, status: { $nin: [ORDER_STATUS.SUCCESSFUL, ORDER_STATUS.CANCELLED] } }).populate(['items.fundId', 'bundleId', 'goalId', 'sipPlanOrderId']).sort({ placedAt: -1 });
+    return await OrderModel.find({ orderType: ORDER_TYPE.LUMPSUM, investorId: idObj, status: { $nin: [ORDER_STATUS.SUCCESSFUL, ORDER_STATUS.CANCELLED] } }).populate([POPULATE_FUND_WITH_AMC, 'bundleId', 'goalId', 'sipPlanOrderId']).sort({ placedAt: -1 });
 }
 
 export const getSIPOrdersForPlans = async (orderIds: string[]) => {
     const orderIdObjs = orderIds.map(id => DB.getObjectId(id));
-    return await OrderModel.find({ isSIPPlanOrder: true, sipPlanOrderId: { $in: orderIdObjs }, orderType: ORDER_TYPE.LUMPSUM }).populate('items.fundId').sort({ placedAt: -1 });
+    return await OrderModel.find({ isSIPPlanOrder: true, sipPlanOrderId: { $in: orderIdObjs }, orderType: ORDER_TYPE.LUMPSUM }).populate(POPULATE_FUND_WITH_AMC).sort({ placedAt: -1 });
 }
 
 export const getOrdersByUniqueBundleOrderId = async (id: string) => {
-    return await OrderModel.find({ uniqueBundleOrderId: id }).populate('items.fundId');
+    return await OrderModel.find({ uniqueBundleOrderId: id }).populate(POPULATE_FUND_WITH_AMC);
 }
 
 export const getUnlinkedSuccessfulOrdersLumpsumForInvestor = async (investorId: string) => {
@@ -187,7 +195,7 @@ export const getUnlinkedSuccessfulOrdersLumpsumForInvestor = async (investorId: 
         investorId: idObj,
         status: ORDER_STATUS.SUCCESSFUL,
         isLinkedToGoal: false
-    }).populate('items.fundId').sort({ placedAt: -1 });
+    }).populate(POPULATE_FUND_WITH_AMC).sort({ placedAt: -1 });
 }
 
 export const getUnlinkedSuccessfulActiveOrdersSIPForInvestor = async (investorId: string) => {
@@ -196,10 +204,10 @@ export const getUnlinkedSuccessfulActiveOrdersSIPForInvestor = async (investorId
         investorId: idObj,
         transactionPlanStatus: { $in: [TRANSACTION_PLAN_STATUS.ACTIVE, TRANSACTION_PLAN_STATUS.COMPLETED] },
         isLinkedToGoal: false
-    }).populate('items.fundId').sort({ placedAt: -1 });
+    }).populate(POPULATE_FUND_WITH_AMC).sort({ placedAt: -1 });
 }
 
 export const getOrdersLinkedWithGoals = async (goalIds: string[]) => {
     const goalIdObjs = goalIds.map(id => DB.getObjectId(id));
-    return await OrderModel.find({ goalId: { $in: goalIdObjs }, isLinkedToGoal: true }).populate('items.fundId').sort({ placedAt: -1 });
+    return await OrderModel.find({ goalId: { $in: goalIdObjs }, isLinkedToGoal: true }).populate(POPULATE_FUND_WITH_AMC).sort({ placedAt: -1 });
 }

@@ -15,12 +15,12 @@ const MembersSchema = new mongoose.Schema({
     profileImage: { type: String },
     email: { type: String },
     parentId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.USERS },
-    status: { 
+    status: {
         type: String,
         enum: STATUS_VALUES,
         default: STATUS.USER_MEMBER_STATUS.ACTIVE
     },
-    
+
 }, { timestamps: true })
 
 MembersSchema.plugin(paginate)
@@ -52,14 +52,27 @@ export const getMemberInfoById = async (_id: string) => {
 }
 
 export const CreateMemberValidateSchema = z.object({
-  body: z.object({ 
-    firstName: z.string().min(2, 'Please provide a valid first name.'),
-    lastName: z.string().min(2, 'Please provide a valid last name.'),
-    birthday: z.string().min(10, 'Please provide a valid birthday.'),
-    gender: z.string().refine((v) => Object.values(GENDER).includes(v as any), { message: 'Please provide a valid gender.' }),
-    pan: z.string().min(10, 'Please provide a valid PAN number.'),
-    aadhaarLastFour: z.string().length(4, 'Please provide the last four digits of your Aadhaar number.')
-  }),
-  query: z.object({}).optional(),
-  params: z.object({}).optional(),
+    body: z.object({
+        firstName: z.string().min(2, 'Please provide a valid first name.'),
+        lastName: z.string().min(2, 'Please provide a valid last name.'),
+        birthday: z.string().min(10, 'Please provide a valid birthday.'),
+        gender: z.string().refine((v) => Object.values(GENDER).includes(v as any), { message: 'Please provide a valid gender.' }),
+        pan: z.string().min(10, 'Please provide a valid PAN number.'),
+        aadhaarLastFour: z.string().length(4, 'Please provide the last four digits of your Aadhaar number.'),
+        politicallyExposed: z.string().min(0, 'Please provide a valid politically exposed.'),
+        employmentStatus: z.string().min(0, 'Please provide a valid employment status.'),
+        occupation: z.string().min(0, 'Please provide a valid occupation.'),
+        wealthSource: z.string().min(0, 'Please provide a valid wealth source.'),
+        annualIncome: z.string().min(0, 'Please provide a valid annual income.'),
+        nominee: z.object({
+            name: z.string().min(0, 'Please provide a valid name.').optional(),
+            relationship: z.string().min(0, 'Please provide a valid relationship.').optional(),
+            dateOfBirth: z.string().min(0, 'Please provide a valid date of birth.').optional(),
+            pan: z.string().min(0, 'Please provide a valid PAN number.').optional(),
+            guardianName: z.string().min(0, 'Please provide a valid guardian name.').optional(),
+            guardianPan: z.string().min(0, 'Please provide a valid guardian PAN number.').optional(),
+        }).optional()
+    }),
+    query: z.object({}).optional(),
+    params: z.object({}).optional(),
 });
