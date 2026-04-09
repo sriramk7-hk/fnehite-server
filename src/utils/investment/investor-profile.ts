@@ -31,9 +31,9 @@ async function updateInvestorProfile(id: string, payload: any) {
   try {
     if (!id) throw new Error("Missing investor profile id");
 
-    const res = await FintechPrimitivesServiceClient.put(
-      fintechPrimitives.ENDPOINTS.UPDATE_INVESTOR_PROFILE(id),
-      { ...payload }
+    const res = await FintechPrimitivesServiceClient.patch(
+      fintechPrimitives.ENDPOINTS.UPDATE_INVESTOR_PROFILE,
+      { id, ...payload }
     );
 
     if (res && res.data) {

@@ -90,6 +90,15 @@ export const getActiveSIPOrders = async () => {
     return await OrderModel.find({ orderType: ORDER_TYPE.SIP, transactionPlanStatus: TRANSACTION_PLAN_STATUS.ACTIVE });
 }
 
+export const getActiveSIPOrdersByMandateId = async (mandateId: string) => {
+    const idObj = DB.getObjectId(mandateId);
+    return await OrderModel.find({ 
+        'sipDetails.mandateId': idObj, 
+        transactionPlanStatus: { $in: [TRANSACTION_PLAN_STATUS.ACTIVE, TRANSACTION_PLAN_STATUS.CREATED] },
+        orderType: ORDER_TYPE.SIP
+    });
+}
+
 export const getOrdersByGoalIds = async (ids: string[]) => {
     const idObjs = ids.map(id => DB.getObjectId(id));
     return await OrderModel.find({ goalId: { $in: idObjs } }).populate(POPULATE_FUND_WITH_AMC);

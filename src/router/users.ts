@@ -1,6 +1,6 @@
 import express from "express"
 import { GetAllUsers, GetUserInfoById, GetUserInfoByToken } from "../controller/users"
-import { CreateMember, GetMemberById, GetMembersByParentId, GetMembersByParentIdToken } from "../controller/members"
+import { CreateMember, GetMemberById, GetMembersByParentId, GetMembersByParentIdToken, UpdateMember, RequestPhotoUpload, ConfirmPhotoUpload } from "../controller/members"
 import { CatchAsync } from "../utils/error-handler"
 import Validate from "../middleware/zod-validate"
 import { CreateMemberValidateSchema } from "../models/members"
@@ -12,7 +12,16 @@ export default (router: express.Router) => {
 
     // Member
     router.post("/create/member", Validate(CreateMemberValidateSchema), CatchAsync(CreateMember))
+    router.patch("/update/member/:memberId", CatchAsync(UpdateMember))
     router.get("/get/member/info/:memberId", CatchAsync(GetMemberById))
     router.get("/get/members/byparentId/:parentId", CatchAsync(GetMembersByParentId))
     router.get("/get/members/byparent", CatchAsync(GetMembersByParentIdToken))
+
+    // Contacts
+    // router.delete("/delete/email/:emailId", CatchAsync(DeleteEmail))
+    // router.delete("/delete/phone/:phoneId", CatchAsync(DeletePhone))
+
+    // Profile Photo
+    router.post("/members/request-photo-upload", CatchAsync(RequestPhotoUpload))
+    router.post("/members/confirm-photo-upload", CatchAsync(ConfirmPhotoUpload))
 }

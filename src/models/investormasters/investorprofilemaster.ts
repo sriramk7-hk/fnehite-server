@@ -47,7 +47,8 @@ const InvestorProfileSchema = new mongoose.Schema({
     nominee3: {
         relatedPartyId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.RELATED_PARTIES },
         share: { type: Number, required: false }
-    }
+    },
+    profilePhoto: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.MEDIA, required: false }
 }, { timestamps: true })
 
 const investorProfileModal = mongoose.model(constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE, InvestorProfileSchema);
@@ -75,7 +76,12 @@ export const getInvestorProfilesByClientId = async (clientId: string) => {
     let memberIds = members.map(member => member._id)
     let investorProfileIds = [userIds, memberIds].flat()
 
-    let investorProfiles = await investorProfileModal.find({ userInfo: { $in: investorProfileIds } }).populate("userInfo")
+    let investorProfiles = await investorProfileModal.find({ userInfo: { $in: investorProfileIds } }).populate({
+        path: "userInfo",
+        populate: {
+            path: "profileImage"
+        }
+    })
     return investorProfiles;
 }
 
@@ -87,4 +93,9 @@ export const getInvestorProfiles = async (id: string) => {
     let investors = await investorProfileModal.find({ userInfo: { $in: investorIds } }).populate({ path: "userInfo" })
 
     return [...investors]
+}
+
+export const updateProfileById = async (id: string, updateObj: Record<string, any>) => {
+    let profile = await investorProfileModal.findByIdAndUpdate(id, updateObj, { new: true })
+    return profile;
 }

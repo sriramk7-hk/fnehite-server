@@ -56,22 +56,21 @@ const ENDPOINTS = {
 	GENERATE_SIP_INSTALLMENT: `${ENDPOINT_VERSION}/mf_purchases`,
 
 	CREATE_INVESTOR_PROFILE: `/${ENDPOINT_VERSION}/investor_profiles`,
-	UPDATE_INVESTOR_PROFILE: (id: string) => `/${ENDPOINT_VERSION}/investor_profiles/${id}`,
+	UPDATE_INVESTOR_PROFILE: `/${ENDPOINT_VERSION}/investor_profiles`,
 
 	CREATE_BANK_ACCOUNT: `/${ENDPOINT_VERSION}/bank_accounts`,
-	UPDATE_BANK_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/bank_accounts/${id}`,
+	UPDATE_BANK_ACCOUNT: `/${ENDPOINT_VERSION}/bank_accounts`,
 
 	CREATE_ADDRESS: `/${ENDPOINT_VERSION}/addresses`,
-	UPDATE_ADDRESS: (id: string) => `/${ENDPOINT_VERSION}/addresses/${id}`,
+	UPDATE_ADDRESS: `/${ENDPOINT_VERSION}/addresses`,
 
 	CREATE_PHONE_NUMBER: `/${ENDPOINT_VERSION}/phone_numbers`,
-	UPDATE_PHONE_NUMBER: (id: string) => `/${ENDPOINT_VERSION}/phone_numbers/${id}`,
+	UPDATE_PHONE_NUMBER: `/${ENDPOINT_VERSION}/phone_numbers`,
 
 	CREATE_EMAIL_ADDRESS: `/${ENDPOINT_VERSION}/email_addresses`,
-	UPDATE_EMAIL_ADDRESS: (id: string) => `/${ENDPOINT_VERSION}/email_addresses/${id}`,
+	UPDATE_EMAIL_ADDRESS: `/${ENDPOINT_VERSION}/email_addresses`,
 
 	CREATE_DEMAT_ACCOUNT: `/${ENDPOINT_VERSION}/demat_accounts`,
-	UPDATE_DEMAT_ACCOUNT: (id: string) => `/${ENDPOINT_VERSION}/demat_accounts/${id}`,
 
 	GET_MF_INVESTMENT_ACCOUNT_BY_ID: (mfInvestmentId: string) => `/${ENDPOINT_VERSION}/mf_investment_accounts${mfInvestmentId}`,
 	CREATE_PATCH_MF_INVESTMENT_ACCOUNT: `/${ENDPOINT_VERSION}/mf_investment_accounts`,

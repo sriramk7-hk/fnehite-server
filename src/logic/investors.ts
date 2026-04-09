@@ -7,6 +7,8 @@ import { MANDATE_STATUS } from "../enums/transaction";
 import { getAllAddresses } from "../models/investormasters/addressmaster";
 import { getInvestmentAccountReportsByMFInvestmentAccountIds } from "../models/investormasters/report";
 import { getInvestmentAccountsByInvestorProfileIds } from "../models/investormasters/investmentaccountmaster";
+import { getAllEmails } from "../models/investormasters/emailmaster";
+import { getAllPhoneNumbers } from "../models/investormasters/phonenumbermaster";
 
 const TransformRawMandateData = (mandate: any) => {
     return {
@@ -29,6 +31,8 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
     let bankAccounts = await getBankAccounts()
     let mandates = await getAllMandates()
     let addresses = await getAllAddresses()
+    let emails = await getAllEmails()
+    let phoneNumbers = await getAllPhoneNumbers()
     let investmountAccounts = await getInvestmentAccountsByInvestorProfileIds(data.map((val: any) => val._id))
     let investmentAccountReports = await getInvestmentAccountReportsByMFInvestmentAccountIds(investmountAccounts.map((val: any) => val._id))
 
@@ -42,23 +46,29 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
         let userBankAccounts = bankAccounts.filter((bankAccount: any) => bankAccount.investorProfileId.toString() === val._id.toString());
         let userMandates = mandates.filter((mandate: any) => mandate.investorId.toString() === val._id.toString());
         let userAddresses = addresses.find((address: any) => address.investorProfileId.toString() === val._id.toString());
+        let userEmails = emails.filter((email: any) => email.investorProfileId.toString() === val._id.toString());
+        let userPhoneNumbers = phoneNumbers.filter((phoneNumber: any) => phoneNumber.investorProfileId.toString() === val._id.toString());
 
         let userInfoObj = val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS ? {
             id: val._id,
-            name: val.name
+            name: val.name,
+            profileImage: val.userInfo?.profileImage?.storageKey,
         } : {
             id: val._id,
-            name: val.name
+            name: val.name,
+            profileImage: val.userInfo?.profileImage?.storageKey,
         }
 
         let mfInvestmentAccountId = investAccountMap.get(val._id.toString())
         let investAccountInfo = investmentAccountReports.find((inv: any) => inv.mfInvestmentAccountId.toString() === mfInvestmentAccountId)
+
 
         return {
             ...userInfoObj,
             pan: val.pan,
             isPanVerified: val.isPANVerified,
             address: userAddresses ? {
+                id: userAddresses._id,
                 addressLine1: userAddresses.addressLine1,
                 addressLine2: userAddresses.addressLine2,
                 city: userAddresses.city,
@@ -68,6 +78,19 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
                 natureOfAddress: userAddresses.natureOfAddress,
             } : null,
             isMember: val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS,
+            emails: userEmails.map((email: any) => ({
+                id: email._id,
+                email: email.email,
+                isVerified: email.isVerified,
+                isPrimary: email.isPrimary
+            })),
+            phones: userPhoneNumbers.map((phoneNumber: any) => ({
+                id: phoneNumber._id,
+                phoneNumber: phoneNumber.phoneNumber,
+                isd: phoneNumber.isd,
+                isVerified: phoneNumber.isVerified,
+                isPrimary: phoneNumber.isPrimary
+            })),
             dateOfBirth: formatISODate(val.dateOfBirth),
             investedAmount: investAccountInfo?.investaccountGains?.investedAmount || 0,
             currentValue: investAccountInfo?.investaccountGains?.currentValue || 0,
@@ -82,6 +105,7 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
                 branchName: bankAccount.branchName,
                 accountNumber: bankAccount.accountNumber,
                 isVerified: bankAccount.isVerified,
+                isPrimary: bankAccount.isPrimary,
             })),
             mandates: userMandates.map((mandate: any) => {
                 return TransformRawMandateData(mandate);

@@ -51,6 +51,11 @@ export const getMemberInfoById = async (_id: string) => {
     return member
 }
 
+export const updateMemberById = async (_id: string, member: Record<string, any>) => {
+    let _member = await MembersModal.findByIdAndUpdate(_id, member, { new: true })
+    return _member
+}
+
 export const CreateMemberValidateSchema = z.object({
     body: z.object({
         firstName: z.string().min(2, 'Please provide a valid first name.'),

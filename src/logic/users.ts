@@ -14,6 +14,7 @@ import { logger } from "../utils/logger";
 import fintechPrimitives from "../constants/fintech-primitives";
 import { createRelatedParties } from "../utils/investment/related-parties";
 import { createRelatedPartiesMaster } from "../models/investormasters/relatedparties";
+import { SyncFolioDefaults } from "./investor-logic";
 
 async function InitializeRelatedParties(investorProfileId: string, investorProfileIdDb: string, relatedPartyObj: any) {
     try {
@@ -56,7 +57,7 @@ async function InitializeAddressMaster(investorProfileId: string, investorProfil
         })
 
         if (resAddress && resAddress.id) {
-            await createAddressesMaster({
+            let address = await createAddressesMaster({
                 addressMasterId: resAddress.id,
                 investorProfileId: investorProfileIdDb,
                 addressLine1: addressObj.addressLine1,
@@ -70,7 +71,9 @@ async function InitializeAddressMaster(investorProfileId: string, investorProfil
                 isVerified: false,
             });
 
-            return resAddress;
+            await SyncFolioDefaults(investorProfileIdDb);
+
+            return address;
         }
     } catch (error: any) {
         logger.error("Error initializing address master:", error.response?.data || error.message);
@@ -86,12 +89,16 @@ async function InitializeEmailMaster(investorProfileId: string, investorProfileI
     })
 
     if (resEmailAddress && resEmailAddress.id) {
-        await createEmailMaster({
+        let emailObj = await createEmailMaster({
             emailMasterId: resEmailAddress.id,
             investorProfileId: investorProfileIdDb,
             email: email,
             isVerified: false,
         });
+
+        await SyncFolioDefaults(investorProfileIdDb);
+
+        return emailObj;
     }
 
 }
@@ -104,13 +111,17 @@ async function InitializePhoneNumberMaster(investorProfileId: string, investorPr
     })
 
     if (resPhoneNumber && resPhoneNumber.id) {
-        await createPhoneNumberMaster({
+        let phoneNumberObj = await createPhoneNumberMaster({
             phoneNumberMasterId: resPhoneNumber.id,
             investorProfileId: investorProfileIdDb,
             phoneNumber: mobileNumber,
             isd: DEFAULT_ISD,
             isVerified: false,
         });
+
+        await SyncFolioDefaults(investorProfileIdDb);
+
+        return phoneNumberObj;
     }
 }
 
@@ -220,4 +231,4 @@ const InitializeInvestorProfileMinorMember = async (memberObj: Record<string, an
 
 
 
-export { InitializeInvestorProfile, InitializeInvestorProfileMinorMember, InitializeAddressMaster }
+export { InitializeInvestorProfile, InitializeInvestorProfileMinorMember, InitializeAddressMaster, InitializeEmailMaster, InitializePhoneNumberMaster }

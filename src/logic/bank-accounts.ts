@@ -1,10 +1,12 @@
-import { createBankAccountMaster } from "../models/investormasters/bankaccountmaster"
+import bankAccountMasterModal, { createBankAccountMaster } from "../models/investormasters/bankaccountmaster"
+import DB from "../utils/db";
 import { createBankAccount } from "../utils/investment/bank-accounts"
 import { TYPE_OF_BANK_ACCOUNT } from "../enums/investormasters";
 import { logger } from "../utils/logger"
 import { createInvestmentAccountMaster, getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { INVESTOR_HOLDING_TYPE } from "../enums/investormasters";
 import { createMfInvestmentAccount } from "../utils/investment/mf-investment-accounts";
+import { SyncFolioDefaults } from "./investor-logic";
 
 async function InitializeMfInvestmentAccountIfNotPresent(investorProfileId: string, investorProfileIdDb: string) {
     try {
@@ -46,6 +48,10 @@ async function InitializeBankAccountMaster(investorProfileId: string, investorPr
         })
 
         if (resBankAccount && resBankAccount.id) {
+            // Check if any other banks exist. If not, this is the primary bank.
+            const existingBanks = await bankAccountMasterModal.find({ investorProfileId: DB.getObjectId(investorProfileIdDb) });
+            const isPrimary = existingBanks.length === 0;
+
             investorObj = await createBankAccountMaster({
                 bankAccountMasterId: resBankAccount.id,
                 oldBankAccountMasterId: resBankAccount.old_id,
@@ -55,11 +61,14 @@ async function InitializeBankAccountMaster(investorProfileId: string, investorPr
                 ifscCode: bankAccountObj.ifscCode,
                 bankName: bankAccountObj.bankName,
                 branchName: bankAccountObj.branchName,
-                typeOfAccount: TYPE_OF_BANK_ACCOUNT.SAVINGS
+                typeOfAccount: TYPE_OF_BANK_ACCOUNT.SAVINGS,
+                isPrimary: isPrimary
             });
         }
 
         await InitializeMfInvestmentAccountIfNotPresent(investorProfileId, investorProfileIdDb);
+
+        await SyncFolioDefaults(investorProfileIdDb);
 
         return investorObj;
     } catch (error) {

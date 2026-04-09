@@ -8,6 +8,7 @@ const EmailMasterSchema = new mongoose.Schema({
     investorProfileId: { type: mongoose.Schema.Types.ObjectId, required: true },
     email: { type: String, required: true },
     isVerified: { type: Boolean, required: false, default: false },
+    isPrimary: { type: Boolean, required: false, default: false },
     belongsTo: { type: String, required: false, enum: Object.values(BELONGS_TO) },
 }, { timestamps: true })
 
@@ -24,6 +25,17 @@ export const getEmailMasterByEmail = async (email: string) => {
     return emailMaster
 }
 
+export const getEmailMasterById = async (id: string) => {
+    let IdObj = DB.getObjectId(id);
+    let emailMaster = await emailMasterModal.findOne({ _id: IdObj })
+    return emailMaster
+}
+
+export const getAllEmails = async () => {
+    let emailMasters = await emailMasterModal.find()
+    return emailMasters
+}
+
 export const getOneEmailMasterByInvestorId = async (id: string) => {
     let IdObj = DB.getObjectId(id);
     let emailMaster = await emailMasterModal.findOne({ investorProfileId: IdObj })
@@ -34,4 +46,16 @@ export const getEmailMasterByInvestorProfileId = async (investorProfileId: strin
     let IdObj = DB.getObjectId(investorProfileId);
     let emailMasters = await emailMasterModal.find({ investorProfileId: IdObj })
     return emailMasters
+}
+
+export const deleteEmailById = async (emailId: string) => {
+    return await emailMasterModal.findByIdAndDelete(emailId);
+}
+
+export const setPrimaryEmailById = async (investorProfileId: string, emailId: string) => {
+    await emailMasterModal.updateMany(
+        { investorProfileId: DB.getObjectId(investorProfileId) },
+        { $set: { isPrimary: false } }
+    );
+    await emailMasterModal.findByIdAndUpdate(emailId, { $set: { isPrimary: true } });
 }

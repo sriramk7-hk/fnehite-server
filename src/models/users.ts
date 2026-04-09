@@ -10,10 +10,12 @@ import { generateClientId } from "../utils/util";
 const mongoose = DB.getInstance();
 const STATUS_VALUES = Object.values(STATUS.USER_MEMBER_STATUS)
 
+const ObjectId = mongoose.Schema.Types.ObjectId;
+
 const UserSchema = new mongoose.Schema({
     clientId: { type: String, unique: true, index: true, default: generateClientId },
     userName: { type: String, required: true },
-    profileImage: { type: String },
+    profileImage: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.MEDIA },
     email: { type: String, required: true },
     status: { type: String, enum: STATUS_VALUES, default: STATUS.USER_MEMBER_STATUS.ACTIVE },
 }, { timestamps: true })
@@ -43,28 +45,33 @@ export const getUserInfoById = async (_id: string) => {
     return user
 }
 
+export const updateUserById = async (_id: string, user: Record<string, any>) => {
+    let _user = await UserModal.findByIdAndUpdate(_id, user, { new: true })
+    return _user
+}
+
 export const CreateUserValidateSchema = z.object({
-  body: z.object({ 
-    firstName: z.string().min(2, 'Please provide a valid first name.'),
-    lastName: z.string().min(2, 'Please provide a valid last name.'),
-    email: z.string().email('Please provide a valid email format.'),
-    mobileNumber: z.string().min(10, 'Please provide a valid mobile number.'),
-    birthday: z.string().min(10, 'Please provide a valid birthday.'),
-    gender: z.string().refine((v) => Object.values(GENDER).includes(v as any), { message: 'Please provide a valid gender.' }),
-    employmentStatus: z.string().min(2, 'Please provide a valid employment status.'),
-    occupation: z.string().min(2, 'Please provide a valid occupation.'),
-    wealthSource: z.string().min(2, 'Please provide a valid wealth source.'),
-    annualIncome: z.string().min(2, 'Please provide a valid annual income.'),
-    politicallyExposed: z.string().min(2, 'Please provide a valid politically exposed status.'),
-    investingExperience: z.string().min(2, 'Please provide a valid investing experience.'),
-    investingTimeline: z.string().min(2, 'Please provide a valid investing timeline.'),
-    riskTolerance: z.string().min(2, 'Please provide a valid risk tolerance.'),
-    pan: z.string().min(10, 'Please provide a valid PAN number.'),
-    aadhaarLastFour: z.string().length(4, 'Please provide the last four digits of your Aadhaar number.'),
-    password: PASSWORD_VALIDATION
-  }),
-  query: z.object({}).optional(),
-  params: z.object({}).optional(),
+    body: z.object({
+        firstName: z.string().min(2, 'Please provide a valid first name.'),
+        lastName: z.string().min(2, 'Please provide a valid last name.'),
+        email: z.string().email('Please provide a valid email format.'),
+        mobileNumber: z.string().min(10, 'Please provide a valid mobile number.'),
+        birthday: z.string().min(10, 'Please provide a valid birthday.'),
+        gender: z.string().refine((v) => Object.values(GENDER).includes(v as any), { message: 'Please provide a valid gender.' }),
+        employmentStatus: z.string().min(2, 'Please provide a valid employment status.'),
+        occupation: z.string().min(2, 'Please provide a valid occupation.'),
+        wealthSource: z.string().min(2, 'Please provide a valid wealth source.'),
+        annualIncome: z.string().min(2, 'Please provide a valid annual income.'),
+        politicallyExposed: z.string().min(2, 'Please provide a valid politically exposed status.'),
+        investingExperience: z.string().min(2, 'Please provide a valid investing experience.'),
+        investingTimeline: z.string().min(2, 'Please provide a valid investing timeline.'),
+        riskTolerance: z.string().min(2, 'Please provide a valid risk tolerance.'),
+        pan: z.string().min(10, 'Please provide a valid PAN number.'),
+        aadhaarLastFour: z.string().length(4, 'Please provide the last four digits of your Aadhaar number.'),
+        password: PASSWORD_VALIDATION
+    }),
+    query: z.object({}).optional(),
+    params: z.object({}).optional(),
 });
 
 export type CreateUserSchemaType = z.infer<typeof CreateUserValidateSchema>;

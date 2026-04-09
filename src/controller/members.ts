@@ -1,5 +1,5 @@
 import express from "express"
-import { createMember, getAllMembersByParentId, getMemberInfoById } from "../models/members"
+import { createMember, getAllMembersByParentId, getMemberInfoById, updateMemberById } from "../models/members"
 import { createAuthorisation } from "../models/authorisationmanagement";
 import { createProfile } from "../models/profile";
 import HttpStatus from 'http-status';
@@ -9,7 +9,14 @@ import profileConstants from "../constants/profile";
 import * as AuthType from "../types/auth"
 import { isMinor } from "../utils/util";
 import { InitializeInvestorProfileMinorMember, InitializeInvestorProfile } from "../logic/users";
-import { getProfileByUserId } from "../models/investormasters/investorprofilemaster";
+import { getProfileByUserId, getProfileById, updateProfileById } from "../models/investormasters/investorprofilemaster";
+
+import { updateInvestorProfile } from "../utils/investment/investor-profile";
+import { getPresignedUploadUrl } from "../utils/r2";
+import { createMedia, updateMediaStatus } from "../models/media";
+import { MEDIA_STATUS } from "../enums/status";
+import { nanoid } from "nanoid";
+import { updateUserById } from "../models/users";
 
 const CreateMember = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const b = req.body
@@ -66,8 +73,115 @@ const GetMemberById = async (req: express.Request, res: express.Response, next: 
         return;
     }
 
-    let member = await getMemberInfoById(_id)
+    const member = await getMemberInfoById(_id);
+    if (!member) {
+        next(new AppError("Member not found", HttpStatus.NOT_FOUND));
+        return;
+    }
+
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, member })
 }
 
-export { CreateMember, GetMembersByParentId, GetMemberById, GetMembersByParentIdToken }
+const UpdateMember = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const memberId = req.params.memberId as string;
+        const { firstName, lastName, profileImage, mediaId } = req.body;
+
+        if (!memberId) {
+            next(new AppError("Member ID is required", HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        // 1. Update Member collection
+        const memberUpdate: any = {};
+        if (firstName && lastName) memberUpdate.userName = `${firstName} ${lastName}`;
+        if (mediaId) memberUpdate.profileImage = mediaId;
+
+        let investor = await getProfileById(memberId)
+
+        if (investor?.userType === constants.RELATIONAL_DB_NAMES.MEMBERS) {
+            await updateMemberById(String(investor.userInfo), { $set: memberUpdate });
+        } else if (investor?.userType === constants.RELATIONAL_DB_NAMES.USERS) {
+            await updateUserById(String(investor.userInfo), { $set: memberUpdate });
+        }
+
+        if (investor) {
+            if (firstName && lastName) {
+                await updateProfileById(String(investor?._id), { $set: { name: `${firstName} ${lastName}` } });
+
+                // 3. Update Third-Party API
+
+                // Name cannot be modified once set.
+                // await updateInvestorProfile(investor.investorProfileId || "", {
+                //     name: `${firstName} ${lastName}`
+                // });
+            }
+        }
+
+        res.status(HttpStatus.OK).send({ message: constants.SUCCESS });
+    } catch (error) {
+        next(error);
+    }
+}
+
+const RequestPhotoUpload = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const { id: userId } = req.user as AuthType.UserType;
+        const { memberId: investorId, fileType, fileName } = req.body;
+
+        if (!investorId || !fileType) {
+            next(new AppError("memberId and fileType are required", HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        const extension = fileName ? fileName.split('.').pop() : 'jpg';
+        const storageKey = `profiles/${investorId}/${nanoid()}.${extension}`;
+
+        const presignedUrl = await getPresignedUploadUrl(storageKey, fileType);
+
+        const media = await createMedia({
+            storageKey,
+            mediaType: fileType.split('/')[0].toUpperCase(),
+            mimeType: fileType,
+            userId,
+            status: MEDIA_STATUS.PENDING,
+        });
+
+        res.status(HttpStatus.OK).send({
+            message: constants.SUCCESS,
+            data: { presignedUrl, mediaId: media._id, storageKey }
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const ConfirmPhotoUpload = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const { memberId: investorId, mediaId, storageKey } = req.body;
+
+        if (!investorId || !mediaId || !storageKey) {
+            next(new AppError("memberId, mediaId and storageKey are required", HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        // 1. Mark media as ready
+        await updateMediaStatus(mediaId, MEDIA_STATUS.READY);
+
+        let investor = await getProfileById(investorId)
+
+        console.log(investorId, mediaId, investor)
+        if (investor?.userType === constants.RELATIONAL_DB_NAMES.MEMBERS) {
+            await updateMemberById(String(investor.userInfo), { $set: { profileImage: mediaId } });
+        } else if (investor?.userType === constants.RELATIONAL_DB_NAMES.USERS) {
+            await updateUserById(String(investor.userInfo), { $set: { profileImage: mediaId } });
+        }
+
+
+        res.status(HttpStatus.OK).send({ message: constants.SUCCESS, data: { storageKey, mediaId } });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export { CreateMember, GetMembersByParentId, GetMemberById, GetMembersByParentIdToken, UpdateMember, RequestPhotoUpload, ConfirmPhotoUpload }

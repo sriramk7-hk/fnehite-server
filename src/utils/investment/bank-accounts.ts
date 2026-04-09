@@ -7,7 +7,7 @@ async function createBankAccount(payload: any) {
   try {
     const res = await FintechPrimitivesServiceClient.post(
       fintechPrimitives.ENDPOINTS.CREATE_BANK_ACCOUNT,
-      {...payload}
+      { ...payload }
     );
 
     if (res && res.data) return res.data;
@@ -22,9 +22,9 @@ async function updateBankAccount(id: string, payload: any) {
   try {
     if (!id) throw new Error("Missing bank account id");
 
-    const res = await FintechPrimitivesServiceClient.put(
-      fintechPrimitives.ENDPOINTS.UPDATE_BANK_ACCOUNT(id),
-      {...payload}
+    const res = await FintechPrimitivesServiceClient.patch(
+      fintechPrimitives.ENDPOINTS.UPDATE_BANK_ACCOUNT,
+      { id, ...payload }
     );
 
     if (res && res.data) return res.data;

@@ -22,6 +22,7 @@ const BankAccountMasterSchema = new mongoose.Schema({
     branchDistrict: { type: String, required: false },
     cancelledCheque: { type: String, required: false },
     isVerified: { type: Boolean, required: false, default: false },
+    isPrimary: { type: Boolean, required: false, default: false },
 }, { timestamps: true })
 
 const bankAccountMasterModal = mongoose.model(constants.RELATIONAL_DB_NAMES.BANK_ACCOUNTS, BankAccountMasterSchema);

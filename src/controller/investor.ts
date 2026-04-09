@@ -3,11 +3,12 @@ import * as AuthType from "../types/auth"
 import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
-import { getInvestorProfilesByClientId } from "../models/investormasters/investorprofilemaster";
+import { getInvestorProfilesByClientId, getProfileById } from "../models/investormasters/investorprofilemaster";
 import { TransformUsersToInvestorProfiles } from "../logic/investors";
 import { getTotalInvestmentByInvestorIds } from "../models/investormasters/holdingsmaster";
 import { getInvestmentAccountsByInvestorProfileIds } from "../models/investormasters/investmentaccountmaster";
 import { getInvestmentAccountReportsByMFInvestmentAccountIds } from "../models/investormasters/report";
+import { CalculateProfileCompletion } from "../logic/investor-logic";
 
 const GetInvestors = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     let { clientId: clientId } = req.user as AuthType.UserType;
@@ -42,4 +43,21 @@ const GetStats = async (req: express.Request, res: express.Response, next: expre
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, stats })
 }
 
-export { GetInvestors, GetStats }
+
+const GetInvestorProfileCompletionStatus = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const _id = req.params.investorId as string
+    if (!_id) {
+        next(new AppError("Please provide valid member id", HttpStatus.BAD_REQUEST));
+        return;
+    }
+
+    const investorProfile = await getProfileById(_id);
+    let completion = null;
+    if (investorProfile) {
+        completion = await CalculateProfileCompletion(String(investorProfile._id));
+    }
+
+    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, completion })
+}
+
+export { GetInvestors, GetStats, GetInvestorProfileCompletionStatus }

@@ -1,14 +1,14 @@
-import express from "express"
-import { createUser, getAllUsers, getUserByEmail, getUserInfoById } from "../models/users"
+import express from "express";
+import { createUser, getAllUsers, getUserByEmail, getUserInfoById } from "../models/users";
 import { createAuthorisation, getUserInfoByAuthId } from "../models/authorisationmanagement";
 import { createProfile } from "../models/profile";
 import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
 import profileConstants from "../constants/profile";
-import * as AuthType from "../types/auth"
+import * as AuthType from "../types/auth";
 import { InitializeInvestorProfile } from "../logic/users";
-
+import { SyncFolioDefaults } from "../logic/investor-logic";
 const CreateUser = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const b = req.body
 

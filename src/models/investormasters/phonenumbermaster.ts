@@ -9,6 +9,7 @@ const PhoneNumberMasterSchema = new mongoose.Schema({
     phoneNumber: { type: String, required: true },
     isd: { type: String, required: true, default: DEFAULT_ISD },
     isVerified: { type: Boolean, required: false, default: false },
+    isPrimary: { type: Boolean, required: false, default: false },
     belongsTo: { type: String, required: false, enum: Object.values(BELONGS_TO) },
 }, { timestamps: true })
 
@@ -25,6 +26,17 @@ export const getPhoneNumberMasterByPhoneNumber = async (phoneNumber: string) => 
     return phoneNumberMaster
 }
 
+export const getPhoneNumberMasterById = async (id: string) => {
+    let IdObj = DB.getObjectId(id);
+    let phoneNumberMaster = await phoneNumberMasterModal.findOne({ _id: IdObj })
+    return phoneNumberMaster
+}
+
+export const getAllPhoneNumbers = async () => {
+    let phoneNumberMasters = await phoneNumberMasterModal.find()
+    return phoneNumberMasters
+}
+
 export const getOnePhoneNumberMasterByInvestorProfileId = async (investorProfileId: string) => {
     let IdObj = DB.getObjectId(investorProfileId);
     let phoneNumberMaster = await phoneNumberMasterModal.findOne({ investorProfileId: IdObj })
@@ -35,4 +47,16 @@ export const getPhoneNumberMasterByInvestorProfileId = async (investorProfileId:
     let IdObj = DB.getObjectId(investorProfileId);
     let phoneNumberMasters = await phoneNumberMasterModal.find({ investorProfileId: IdObj })
     return phoneNumberMasters
+}
+
+export const deletePhoneById = async (phoneId: string) => {
+    return await phoneNumberMasterModal.findByIdAndDelete(phoneId);
+}
+
+export const setPrimaryPhoneById = async (investorProfileId: string, phoneId: string) => {
+    await phoneNumberMasterModal.updateMany(
+        { investorProfileId: DB.getObjectId(investorProfileId) },
+        { $set: { isPrimary: false } }
+    );
+    await phoneNumberMasterModal.findByIdAndUpdate(phoneId, { $set: { isPrimary: true } });
 }

@@ -57,3 +57,7 @@ export const updateMandate = async (mandateId: string, updateObj: Record<string,
 export const updateMandateActive = async (mandateId: string) => {
     return await MandateModel.findByIdAndUpdate(mandateId, { status: MANDATE_STATUS.ACTIVE }, { new: true });
 }
+
+export const deleteMandate = async (mandateId: string) => {
+    return await MandateModel.findByIdAndDelete(mandateId);
+}

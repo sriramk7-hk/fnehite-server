@@ -1,15 +1,16 @@
 import express from "express"
-import { createMandate, getMandatesByInvestorId, getMandateById, updateMandate } from "../models/transactionmasters/mandatemaster"
+import { createMandate, getMandatesByInvestorId, getMandateById, updateMandate, deleteMandate } from "../models/transactionmasters/mandatemaster"
 import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
 import { MANDATE_STATUS } from "../enums/transaction";
 import { TransformRawMandateData } from "../logic/investors";
 import { generateMandateDatesBasedOnYear } from "../utils/transactions/mandate";
-import { createMandateMaster, authorizeMandate } from "../utils/transactions/mandate";
+import { createMandateMaster, authorizeMandate, cancelMandate } from "../utils/transactions/mandate";
 import { MANDATE_TYPE } from "../enums/transaction";
 import { getBankAccountById } from "../models/investormasters/bankaccountmaster";
 import fintechPrimitives from "../constants/fintech-primitives";
+import { getActiveSIPOrdersByMandateId } from "../models/transactionmasters/ordermaster";
 
 // Create Mandate
 const CreateMandate = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -122,10 +123,27 @@ const CancelMandate = async (req: express.Request, res: express.Response, next: 
         return;
     }
     try {
+        let mandate = await getMandateById(_id);
+        if (!mandate) {
+            next(new AppError("Mandate not found", HttpStatus.NOT_FOUND));
+            return;
+        }
+
+        let activeSIPOrders = await getActiveSIPOrdersByMandateId(_id);
+        if (activeSIPOrders && activeSIPOrders.length > 0) {
+            next(new AppError("Cannot cancel mandate. It is linked to one or more active purchase plans.", HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        if (mandate.mandateOldReferenceId) {
+            await cancelMandate(mandate.mandateOldReferenceId.toString());
+        }
+
+        await deleteMandate(_id);
 
         res.status(HttpStatus.OK).send({ message: constants.SUCCESS });
-    } catch (err) {
-        next(new AppError("Failed to cancel mandate", HttpStatus.BAD_REQUEST));
+    } catch (err: any) {
+        next(new AppError(err.message || "Failed to cancel mandate", HttpStatus.BAD_REQUEST));
     }
 }
 

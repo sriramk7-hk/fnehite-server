@@ -7,6 +7,8 @@ import constants from "../constants";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { InitializeAddressMaster } from "../logic/users";
 import { logger } from "../utils/logger";
+import addressMasterModal from "../models/investormasters/addressmaster";
+import { SyncFolioDefaults } from "../logic/investor-logic";
 
 const CreateAddress = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const { investorprofileId, addressObj } = req.body as any;
@@ -33,4 +35,24 @@ const CreateAddress = async (req: express.Request, res: express.Response, next: 
     }
 }
 
-export { CreateAddress }
+const DeleteAddress = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const { addressId } = req.params;
+        const { investorProfileId } = req.body;
+
+        if (!addressId || !investorProfileId) {
+            throw new AppError("addressId and investorProfileId are required", HttpStatus.BAD_REQUEST);
+        }
+
+        await addressMasterModal.findByIdAndDelete(addressId);
+
+        // Sync folio defaults after deletion
+        await SyncFolioDefaults(investorProfileId);
+
+        res.status(HttpStatus.OK).send({ message: constants.SUCCESS });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export { CreateAddress, DeleteAddress }
