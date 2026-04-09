@@ -1,12 +1,12 @@
 import { getActiveGoalsPassingDeadline } from "../models/investormasters/goalmaster";
 import { GOAL_STATUS } from "../enums/investormasters";
 import { logger } from "../utils/logger";
-import {
-    getOrdersByGoalIds,
-    unassignOrdersFromGoal,
-    getSuccessfulChildOrdersBySIPPlanOrderIds
+import { 
+    getOrdersByGoalIds, 
+    getSuccessfulChildOrdersBySIPPlanOrderIds 
 } from "../models/transactionmasters/ordermaster";
-import { ORDER_STATUS, ORDER_TYPE } from "../enums/transaction";
+import { ORDER_TYPE } from "../enums/transaction";
+import { finalizeGoalSnapshot } from "../logic/goals";
 
 export async function processGoalDeadlines() {
     try {
@@ -33,7 +33,7 @@ export async function processGoalDeadlines() {
 
         if (achievedGoals.length > 0) {
             const achievedGoalIds = achievedGoals.map(g => String(g._id));
-
+            
             // Phase 2: Bulk fetch all linked orders for all achieved goals in one query
             const allLinkedOrders = await getOrdersByGoalIds(achievedGoalIds);
 
@@ -41,56 +41,24 @@ export async function processGoalDeadlines() {
             const sipOrderIds = allLinkedOrders
                 .filter(o => o.orderType === ORDER_TYPE.SIP)
                 .map(o => String(o._id));
-
+            
             let allChildOrders: any[] = [];
             if (sipOrderIds.length > 0) {
                 allChildOrders = await getSuccessfulChildOrdersBySIPPlanOrderIds(sipOrderIds);
             }
 
-            // Phase 4: Process achieved goals using in-memory data filtering
+            // Phase 4: Process achieved goals using the shared snapshot logic with pre-fetched data
             for (const goal of achievedGoals) {
-                const goalIdStr = String(goal._id);
-                const goalOrders = allLinkedOrders.filter(o => String(o.goalId) === goalIdStr);
-
-                const contributionsMap = new Map<string, number>();
-
-                for (const order of goalOrders) {
-                    if (order.orderType === ORDER_TYPE.SIP) {
-                        // Filter pre-fetched child orders for this specific SIP
-                        const childOrders = allChildOrders.filter(c => String(c.sipPlanOrderId) === String(order._id));
-
-                        for (const child of childOrders) {
-                            const schemeName = (child.items?.[0]?.fundId as any)?.schemeName || "Unknown Fund";
-                            const amount = parseFloat(child.totalAmount?.toString() || "0");
-                            contributionsMap.set(schemeName, (contributionsMap.get(schemeName) || 0) + amount);
-                        }
-                    } else if (order.orderType === ORDER_TYPE.LUMPSUM && order.status === ORDER_STATUS.SUCCESSFUL) {
-                        const schemeName = (order.items?.[0]?.fundId as any)?.schemeName || "Unknown Fund";
-                        const amount = parseFloat(order.totalAmount?.toString() || "0");
-                        contributionsMap.set(schemeName, (contributionsMap.get(schemeName) || 0) + amount);
-                    }
-                }
-
-                // Map aggregated totals to the goal snapshot
-                goal.contributions = Array.from(contributionsMap.entries()).map(([fundName, amountContributed]) => ({
-                    fundName,
-                    amountContributed
-                })) as any;
-
-                goal.goalStatus = GOAL_STATUS.ACHIEVED;
-                goal.completionDate = currentDate;
-                goal.isOverdue = false;
-
-                await goal.save();
-
-                // Unlink orders after saving the snapshot (pass false to prevent currentAmount decrement)
-                const orderIds = goalOrders.map(o => String(o._id));
-                if (orderIds.length > 0) {
-                    await unassignOrdersFromGoal(orderIds, goalIdStr, false);
-                }
-
-                logger.info(`Goal ACHIEVED & snapshotted: ${goalIdStr}.`);
+                await finalizeGoalSnapshot(
+                    goal, 
+                    GOAL_STATUS.ACHIEVED, 
+                    currentDate, 
+                    allLinkedOrders, 
+                    allChildOrders
+                );
             }
+            
+            logger.info(`Bulk processing of ${achievedGoals.length} achieved goals complete.`);
         }
     } catch (err) {
         logger.error("Error in optimized chronological goal processing:", err);

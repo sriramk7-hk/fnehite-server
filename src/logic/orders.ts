@@ -9,6 +9,7 @@ import HttpStatus from 'http-status';
 import { addToHolding } from "../models/investormasters/holdingsmaster";
 import { logger } from "../utils/logger";
 import { generateSIPInstallment } from "../utils/purchases/mfpurchases";
+import { GOAL_STATUS } from "../enums/investormasters";
 
 /**
  * Calculates the next installment date for a SIP order.
@@ -367,6 +368,8 @@ export const TransformGoalsOrders = (goals: any, orders: any) => {
             completionDate: goal?.completionDate,
             cancelledDate: goal?.cancelledDate,
             isOverdue: goal?.isOverdue ?? false,
+            isAchieved: goal?.goalStatus === GOAL_STATUS.ACHIEVED,
+            isCancelled: goal?.goalStatus === GOAL_STATUS.CANCELLED,
             contributions: goal?.contributions && goal.contributions.length > 0
                 ? goal.contributions.map((c: any) => ({
                     fundName: c.fundName,

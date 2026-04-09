@@ -50,12 +50,15 @@ export const getGoalsByInvestorId = async (investorId: string) => {
 
 export const getActiveGoalsByInvestorId = async (investorId: string) => {
     const investorIdObj = DB.getObjectId(investorId);
-    return await goalMasterModel.find({ investorId: investorIdObj, goalStatus: { $ne: GOAL_STATUS.ACHIEVED } });
+    return await goalMasterModel.find({ investorId: investorIdObj, goalStatus: { $in: [GOAL_STATUS.ACTIVE] } });
 }
 
 export const getAchievedGoalsByInvestorId = async (investorId: string) => {
     const investorIdObj = DB.getObjectId(investorId);
-    return await goalMasterModel.find({ investorId: investorIdObj, goalStatus: GOAL_STATUS.ACHIEVED });
+    return await goalMasterModel.find({
+        investorId: investorIdObj,
+        goalStatus: { $in: [GOAL_STATUS.ACHIEVED, GOAL_STATUS.CANCELLED] }
+    }).sort({ completionDate: -1, cancelledDate: -1 });
 }
 
 export const getOrdersForGoal = async (goalId: string) => {

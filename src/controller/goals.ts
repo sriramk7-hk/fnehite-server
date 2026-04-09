@@ -5,6 +5,8 @@ import constants from "../constants";
 import { createGoal, getGoalsByInvestorId, getActiveGoalsByInvestorId, getAchievedGoalsByInvestorId, updateGoalById, getGoalById } from "../models/investormasters/goalmaster";
 import { assignGoalToOrders, unassignOrdersFromGoal, getOrdersByGoalIds, getOrdersLinkedWithGoals } from "../models/transactionmasters/ordermaster";
 import { TransformGoalsOrders } from "../logic/orders";
+import { finalizeGoalSnapshot } from "../logic/goals";
+import { GOAL_STATUS } from "../enums/investormasters";
 
 const CreateGoal = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
 
@@ -116,4 +118,26 @@ const UpdateGoalTargetDate = async (req: express.Request, res: express.Response,
     }
 }
 
-export { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor, UpdateGoalTargetDate, GetAchievedGoals }
+const CancelGoal = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const goalId = req.params.goalid as string;
+
+    if (!goalId) {
+        return next(new AppError('Goal ID is required.', HttpStatus.BAD_REQUEST));
+    }
+
+    try {
+        let goal = await getGoalById(goalId);
+        if (!goal) {
+            return next(new AppError("Could not find requested goal", HttpStatus.NOT_FOUND));
+        }
+
+        // Finalize snapshot with CANCELLED status
+        await finalizeGoalSnapshot(goal, GOAL_STATUS.CANCELLED, new Date());
+
+        res.status(HttpStatus.OK).send({ message: constants.SUCCESS, goal });
+    } catch (error: any) {
+        return next(new AppError(error.message || 'Failed to cancel goal.', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
+
+export { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor, UpdateGoalTargetDate, GetAchievedGoals, CancelGoal }

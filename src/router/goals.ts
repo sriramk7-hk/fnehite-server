@@ -1,6 +1,6 @@
 import express from "express"
 import { CatchAsync } from "../utils/error-handler"
-import { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor, UpdateGoalTargetDate, GetAchievedGoals } from "../controller/goals"
+import { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor, UpdateGoalTargetDate, GetAchievedGoals, CancelGoal } from "../controller/goals"
 
 const WITH_TOKEN = (router: express.Router) => {
     router.post("/goals/create", CatchAsync(CreateGoal))
@@ -9,6 +9,7 @@ const WITH_TOKEN = (router: express.Router) => {
     router.get("/goals/getbyid/:goalid", CatchAsync(GetGoalById))
     router.patch("/goals/update-orders/:goalid", CatchAsync(UpdateGoalOrders))
     router.patch("/goals/update-target-date/:goalid", CatchAsync(UpdateGoalTargetDate))
+    router.patch("/goals/cancel/:goalid", CatchAsync(CancelGoal))
     router.get("/goals/get-total-goals/:investorid", CatchAsync(GetTotalGoalsForInvestor))
 }
 
