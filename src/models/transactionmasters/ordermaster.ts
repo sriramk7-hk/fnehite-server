@@ -140,7 +140,7 @@ export const assignGoalToOrders = async (orderIds: string[], goalId: string) => 
     return updateResult;
 }
 
-export const unassignOrdersFromGoal = async (orderIds: string[], goalId: string) => {
+export const unassignOrdersFromGoal = async (orderIds: string[], goalId: string, shouldDecrementAmount: boolean = true) => {
     const orderIdObjs = orderIds.map(id => DB.getObjectId(id));
 
     const orders = await OrderModel.find({ _id: { $in: orderIdObjs }, goalId: DB.getObjectId(goalId) });
@@ -163,7 +163,7 @@ export const unassignOrdersFromGoal = async (orderIds: string[], goalId: string)
 
     const updateResult = await OrderModel.updateMany({ _id: { $in: orderIdObjs }, goalId: DB.getObjectId(goalId) }, { goalId: null, isLinkedToGoal: false });
 
-    if (amountToDecrement > 0) {
+    if (shouldDecrementAmount && amountToDecrement > 0) {
         await decreaseGoalCurrentAmount(goalId, amountToDecrement);
     }
 
@@ -219,4 +219,12 @@ export const getUnlinkedSuccessfulActiveOrdersSIPForInvestor = async (investorId
 export const getOrdersLinkedWithGoals = async (goalIds: string[]) => {
     const goalIdObjs = goalIds.map(id => DB.getObjectId(id));
     return await OrderModel.find({ goalId: { $in: goalIdObjs }, isLinkedToGoal: true }).populate(POPULATE_FUND_WITH_AMC).sort({ placedAt: -1 });
+}
+
+export const getSuccessfulChildOrdersBySIPPlanOrderIds = async (ids: string[]) => {
+    const idObjs = ids.map(id => DB.getObjectId(id));
+    return await OrderModel.find({ 
+        sipPlanOrderId: { $in: idObjs }, 
+        status: ORDER_STATUS.SUCCESSFUL 
+    }).populate(POPULATE_FUND_WITH_AMC);
 }

@@ -1,12 +1,14 @@
 import express from "express"
 import { CatchAsync } from "../utils/error-handler"
-import { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor } from "../controller/goals"
+import { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor, UpdateGoalTargetDate, GetAchievedGoals } from "../controller/goals"
 
 const WITH_TOKEN = (router: express.Router) => {
     router.post("/goals/create", CatchAsync(CreateGoal))
     router.get("/goals/get/:investorid", CatchAsync(GetGoals))
+    router.get("/goals/get-achieved/:investorid", CatchAsync(GetAchievedGoals))
     router.get("/goals/getbyid/:goalid", CatchAsync(GetGoalById))
     router.patch("/goals/update-orders/:goalid", CatchAsync(UpdateGoalOrders))
+    router.patch("/goals/update-target-date/:goalid", CatchAsync(UpdateGoalTargetDate))
     router.get("/goals/get-total-goals/:investorid", CatchAsync(GetTotalGoalsForInvestor))
 }
 

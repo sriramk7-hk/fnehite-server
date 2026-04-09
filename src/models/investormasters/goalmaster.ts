@@ -17,6 +17,13 @@ const GoalMasterSchema = new mongoose.Schema({
     startDate: { type: Date },
     completionDate: { type: Date },
     cancelledDate: { type: Date },
+    isOverdue: { type: Boolean, default: false },
+    contributions: [
+        {
+            fundName: { type: String },
+            amountContributed: { type: Number }
+        }
+    ]
 }, { timestamps: true })
 
 const goalMasterModel = mongoose.model(constants.RELATIONAL_DB_NAMES.GOALS, GoalMasterSchema);
@@ -41,6 +48,16 @@ export const getGoalsByInvestorId = async (investorId: string) => {
     return await goalMasterModel.find({ investorId: investorIdObj });
 }
 
+export const getActiveGoalsByInvestorId = async (investorId: string) => {
+    const investorIdObj = DB.getObjectId(investorId);
+    return await goalMasterModel.find({ investorId: investorIdObj, goalStatus: { $ne: GOAL_STATUS.ACHIEVED } });
+}
+
+export const getAchievedGoalsByInvestorId = async (investorId: string) => {
+    const investorIdObj = DB.getObjectId(investorId);
+    return await goalMasterModel.find({ investorId: investorIdObj, goalStatus: GOAL_STATUS.ACHIEVED });
+}
+
 export const getOrdersForGoal = async (goalId: string) => {
     const orders = await getOrdersByGoalIds([goalId]);
     return orders;
@@ -54,4 +71,11 @@ export const increaseGoalCurrentAmount = async (goalId: string, amount: number) 
 export const decreaseGoalCurrentAmount = async (goalId: string, amount: number) => {
     const goalIdObj = DB.getObjectId(goalId);
     return await goalMasterModel.findOneAndUpdate({ _id: goalIdObj }, { $inc: { currentAmount: -amount } }, { new: true });
+}
+
+export const getActiveGoalsPassingDeadline = async (date: Date) => {
+    return await goalMasterModel.find({
+        goalStatus: GOAL_STATUS.ACTIVE,
+        targetDate: { $lte: date }
+    });
 }

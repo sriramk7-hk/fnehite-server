@@ -2,7 +2,7 @@ import express from "express"
 import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
-import { createGoal, getGoalsByInvestorId, updateGoalById, getGoalById } from "../models/investormasters/goalmaster";
+import { createGoal, getGoalsByInvestorId, getActiveGoalsByInvestorId, getAchievedGoalsByInvestorId, updateGoalById, getGoalById } from "../models/investormasters/goalmaster";
 import { assignGoalToOrders, unassignOrdersFromGoal, getOrdersByGoalIds, getOrdersLinkedWithGoals } from "../models/transactionmasters/ordermaster";
 import { TransformGoalsOrders } from "../logic/orders";
 
@@ -22,7 +22,8 @@ const CreateGoal = async (req: express.Request, res: express.Response, next: exp
 const GetTotalGoalsForInvestor = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const investorId = req.params.investorid as string
 
-    let goals = await getGoalsByInvestorId(investorId)
+    // Only count non-achieved (active) goals in the overview
+    let goals = await getActiveGoalsByInvestorId(investorId)
 
     let totalGoalAmount = goals.reduce((acc, goal) => acc + goal.targetAmount, 0)
     let totalSavedAmount = goals.reduce((acc, goal) => acc + goal.currentAmount, 0)
@@ -44,7 +45,19 @@ const GetGoalById = async (req: express.Request, res: express.Response, next: ex
 const GetGoals = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const investorId = req.params.investorid as string
 
-    let goals = await getGoalsByInvestorId(investorId)
+    // Exclude achieved goals — they appear in a separate tab
+    let goals = await getActiveGoalsByInvestorId(investorId)
+    let orders = await getOrdersLinkedWithGoals(goals.map(g => String(g._id)))
+
+    let transformedGoals = TransformGoalsOrders(goals, orders)
+
+    res.status(HttpStatus.OK).send({ message: constants.SUCCESS, goals: transformedGoals })
+}
+
+const GetAchievedGoals = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const investorId = req.params.investorid as string
+
+    let goals = await getAchievedGoalsByInvestorId(investorId)
     let orders = await getOrdersLinkedWithGoals(goals.map(g => String(g._id)))
 
     let transformedGoals = TransformGoalsOrders(goals, orders)
@@ -79,4 +92,28 @@ const UpdateGoalOrders = async (req: express.Request, res: express.Response, nex
     }
 }
 
-export { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor }
+const UpdateGoalTargetDate = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const goalId = req.params.goalid as string;
+    const { targetDate } = req.body;
+
+    if (!goalId || !targetDate) {
+        return next(new AppError('Goal ID and new Target Date are universally required.', HttpStatus.BAD_REQUEST));
+    }
+
+    try {
+        const updatedGoal = await updateGoalById(goalId, { targetDate: new Date(targetDate), isOverdue: false });
+
+        if (!updatedGoal) {
+            return next(new AppError("Could not find requested goal", HttpStatus.NOT_FOUND));
+        }
+
+        const orders = await getOrdersByGoalIds([goalId]);
+        const transformedGoals = TransformGoalsOrders([updatedGoal], orders);
+
+        res.status(HttpStatus.OK).send({ message: constants.SUCCESS, goal: transformedGoals[0] });
+    } catch (error: any) {
+        return next(new AppError(error.message || 'Failed to update goal target date.', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
+
+export { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor, UpdateGoalTargetDate, GetAchievedGoals }
