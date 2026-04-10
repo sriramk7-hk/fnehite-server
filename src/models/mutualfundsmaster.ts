@@ -1,7 +1,7 @@
 import DB from "../utils/db";
 import constants from "../constants";
 import paginate from "mongoose-paginate-v2"
-import {  INDIVIDUAL_FUNDS, BUNDLE_FUNDS } from "../preload/fund"
+import { INDIVIDUAL_FUNDS, BUNDLE_FUNDS } from "../preload/fund"
 import fintechPrimitives from "../constants/fintech-primitives"
 import { FintechPrimitivesServiceClient } from "../utils/axios"
 import { FUND_PACKAGE, FUND_CATEGORY, FUND_SUB_CATEGORY, FUND_TYPE, FUND_OPTION, IDCW_OPTION, TRANSACTION_TYPE, SIP_FREQUENCY } from "../enums/funds";
@@ -14,16 +14,16 @@ const mongoose = DB.getInstance();
 const StockSchema = new mongoose.Schema({
   stockName: { type: String, required: true },
   isin: { type: String },
-  weightage: { type: Number, required: true }, 
+  weightage: { type: Number, required: true },
 }, { timestamps: false, _id: false });
 
 const BundleSchema = new mongoose.Schema({
   fundId: {
-    type: mongoose.Schema.Types.ObjectId, 
-    ref: constants.RELATIONAL_DB_NAMES.FUNDS 
+    type: mongoose.Schema.Types.ObjectId,
+    ref: constants.RELATIONAL_DB_NAMES.FUNDS
   },
-  percentage: { 
-    type: Number, 
+  percentage: {
+    type: Number,
     required: true,
     min: 0,
     max: 100
@@ -52,13 +52,14 @@ const MutualFundMasterSchema = new mongoose.Schema({
   schemeName: { type: String, required: false, trim: true },
   amfiId: { type: String, required: false, trim: true },
   bundleId: { type: String, index: { unique: true, sparse: true } },
-  isin: { type: String, uppercase: true,
+  isin: {
+    type: String, uppercase: true,
     index: {
       unique: true,
       sparse: true // Vital: Allows multiple 'null' ISINs for bundles
     }
   },
-  isActive: {  type: Boolean, default: true },
+  isActive: { type: Boolean, default: true },
   category: { type: String, enum: Object.values(FUND_CATEGORY) },
   subCategory: {
     type: String, enum: Object.values(FUND_SUB_CATEGORY),
@@ -74,7 +75,7 @@ const MutualFundMasterSchema = new mongoose.Schema({
   thresholds: [ThresholdsSchema]
 }, { timestamps: true });
 
-MutualFundMasterSchema.pre('save', function(next) {
+MutualFundMasterSchema.pre('save', function (next) {
   if (this.package === FUND_PACKAGE.BUNDLE && this.bundleConstituents.length > 0) {
     const total = this.bundleConstituents.reduce((sum, item) => sum + item.percentage, 0);
     if (Math.abs(total - 100) > 0.01) {
@@ -92,7 +93,7 @@ const mutualFundMasterModal = mongoose.model(constants.RELATIONAL_DB_NAMES.FUNDS
 export default mutualFundMasterModal;
 
 export async function getFundByBundleId(bundleId: string) {
-   return await mutualFundMasterModal.findOne({ package: FUND_PACKAGE.BUNDLE, bundleId, isActive: true })
+  return await mutualFundMasterModal.findOne({ package: FUND_PACKAGE.BUNDLE, bundleId, isActive: true })
     .populate({
       path: "bundleConstituents.fundId",
       select: "-_id -__v -createdAt -updatedAt -fundName ",
@@ -121,7 +122,12 @@ export async function getBundleMutualFunds() {
     })
     .select('-__v -createdAt -updatedAt').lean();
 
-    
+
+  return funds;
+}
+
+export async function getFundsByIds(fundIds: string[]) {
+  const funds = await mutualFundMasterModal.find({ _id: { $in: fundIds } }).select('-__v -createdAt -updatedAt').lean();
   return funds;
 }
 
@@ -141,7 +147,7 @@ export async function AddPreloadedIndividualMutualFunds() {
   try {
 
     const individualFunds = await mutualFundMasterModal.find({ package: FUND_PACKAGE.INDIVIDUAL });
-    const amcs = await AMCMaster.find({ });
+    const amcs = await AMCMaster.find({});
 
     const amcsMap = new Map()
     amcs.map((val) => amcsMap.set(val.code, val))

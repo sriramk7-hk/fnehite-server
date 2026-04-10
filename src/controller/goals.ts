@@ -7,6 +7,11 @@ import { assignGoalToOrders, unassignOrdersFromGoal, getOrdersByGoalIds, getOrde
 import { TransformGoalsOrders } from "../logic/orders";
 import { finalizeGoalSnapshot } from "../logic/goals";
 import { GOAL_STATUS } from "../enums/investormasters";
+import { getInvestorProfilesByClientId } from "../models/investormasters/investorprofilemaster";
+import { getInvestmentAccountsByInvestorProfileIds } from "../models/investormasters/investmentaccountmaster";
+import { getSchemeWiseReportsByMFInvestmentAccountIds } from "../models/investormasters/report";
+import { getFundsByIds } from "../models/mutualfundsmaster";
+import { ORDER_STATUS } from "../enums/transaction";
 
 const CreateGoal = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
 
@@ -140,4 +145,171 @@ const CancelGoal = async (req: express.Request, res: express.Response, next: exp
     }
 }
 
-export { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor, UpdateGoalTargetDate, GetAchievedGoals, CancelGoal }
+const GetFamilyGoalsOverview = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        let { clientId } = req.user as any;
+
+        let investors = await getInvestorProfilesByClientId(clientId);
+        let investorIds = investors.map((val: any) => val._id);
+
+        let allGoals = [];
+        for (const invId of investorIds) {
+            const goals = await getActiveGoalsByInvestorId(String(invId));
+            allGoals.push(...goals);
+        }
+
+        let investmountAccounts = await getInvestmentAccountsByInvestorProfileIds(investorIds.map(String));
+        let schemeReports = await getSchemeWiseReportsByMFInvestmentAccountIds(investmountAccounts.map((val: any) => String(val._id)));
+
+        let totalGoals = allGoals.length;
+        let totalTarget = allGoals.reduce((acc, goal) => acc + goal.targetAmount, 0);
+        let totalInvested = allGoals.reduce((acc, goal) => acc + (goal.currentAmount || 0), 0);
+
+        let orders = await getOrdersLinkedWithGoals(allGoals.map(g => String(g._id)));
+
+        let fundInvestments: Record<string, number> = {};
+        for (let order of orders) {
+            if (order.status === 'successful' || order.status === 'confirmed' || !!order.transactionPlanStatus) {
+                let item = order.items?.[0];
+                if (item && item.fundId) {
+                    let fundId = String((item.fundId as any)?._id || item.fundId);
+                    let amount = parseFloat(String(item.amount || order.totalAmount || 0));
+                    fundInvestments[fundId] = (fundInvestments[fundId] || 0) + amount;
+                }
+            }
+        }
+
+        let fundIds = Object.keys(fundInvestments);
+        let funds = await getFundsByIds(fundIds);
+        let isinToFundInvested: Record<string, number> = {};
+        for (let fund of funds) {
+            if (fund.isin) {
+                let _fI = fundInvestments[String(fund?._id)] ?? 0
+                isinToFundInvested[fund.isin] = (isinToFundInvested[fund.isin] || 0) + _fI;
+            }
+        }
+
+        let totalCurrentValue = 0;
+        let weightedReturnsSum = 0;
+
+        for (let report of schemeReports) {
+            for (let schemeRet of report.schemeWiseReturns) {
+                if (schemeRet.isin && isinToFundInvested[schemeRet.isin]) {
+                    let returnPercent = schemeRet.absoluteReturn || 0;
+                    let amountInGoal = isinToFundInvested[schemeRet.isin] ?? 0;
+
+                    let cvForGoal = amountInGoal * (1 + (returnPercent / 100));
+                    totalCurrentValue += cvForGoal;
+                    weightedReturnsSum += returnPercent * amountInGoal;
+                }
+            }
+        }
+
+        if (totalCurrentValue === 0 && totalInvested > 0) {
+            totalCurrentValue = totalInvested;
+        }
+
+        let yoyChange = totalInvested > 0 ? (weightedReturnsSum / totalInvested) : 0;
+
+        res.status(HttpStatus.OK).send({
+            message: constants.SUCCESS,
+            overview: {
+                totalGoals,
+                totalTargetAmount: totalTarget,
+                totalInvested,
+                totalCurrentValue,
+                yoyChangePercent: yoyChange
+            }
+        });
+    } catch (e: any) {
+        next(new AppError(e.message, HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
+
+const GetInvestorsWithGoalsSummary = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        let { clientId } = req.user as any;
+
+        let investors = await getInvestorProfilesByClientId(clientId);
+        let investorSummary = [];
+
+        for (let investor of investors) {
+            let invId = String(investor._id);
+            const goals = await getActiveGoalsByInvestorId(invId);
+
+            let totalGoals = goals.length;
+            let totalTarget = goals.reduce((acc, goal) => acc + goal.targetAmount, 0);
+            let totalInvested = goals.reduce((acc, goal) => acc + (goal.currentAmount || 0), 0);
+
+            let investmountAccounts = await getInvestmentAccountsByInvestorProfileIds([invId]);
+            let schemeReports = await getSchemeWiseReportsByMFInvestmentAccountIds(investmountAccounts.map((val: any) => String(val._id)));
+
+            let orders = await getOrdersLinkedWithGoals(goals.map(g => String(g._id)));
+
+            let fundInvestments: Record<string, number> = {};
+            for (let order of orders) {
+                if (order.status === ORDER_STATUS.SUCCESSFUL || order.status === ORDER_STATUS.CONFIRMED || !!order.transactionPlanStatus) {
+                    let item = order.items?.[0];
+                    if (item && item.fundId) {
+                        let fundId = String((item.fundId as any)?._id || item.fundId);
+                        let amount = parseFloat(String(item.amount || order.totalAmount || 0));
+                        fundInvestments[fundId] = (fundInvestments[fundId] || 0) + amount;
+                    }
+                }
+            }
+
+            let fundIds = Object.keys(fundInvestments);
+            let funds = await getFundsByIds(fundIds);
+            let isinToFundInvested: Record<string, number> = {};
+            for (let fund of funds) {
+                if (fund.isin) {
+                    let _fI = fundInvestments[String(fund?._id)] ?? 0
+                    isinToFundInvested[fund.isin] = (isinToFundInvested[fund.isin] || 0) + _fI;
+                }
+            }
+
+            let totalCurrentValue = 0;
+
+            for (let report of schemeReports) {
+                for (let schemeRet of report.schemeWiseReturns) {
+                    if (schemeRet.isin && isinToFundInvested[schemeRet.isin]) {
+                        let returnPercent = schemeRet.absoluteReturn || 0;
+                        let amountInGoal = isinToFundInvested[schemeRet.isin] || 0;
+
+                        let cvForGoal = amountInGoal * (1 + (returnPercent / 100));
+                        totalCurrentValue += cvForGoal;
+                    }
+                }
+            }
+
+            if (totalCurrentValue === 0 && totalInvested > 0) {
+                totalCurrentValue = totalInvested;
+            }
+
+            let progress = totalTarget > 0 ? (totalCurrentValue / totalTarget) * 100 : 0;
+            if (progress > 100) progress = 100;
+
+            let insight = totalGoals > 0 ? `Active along ${totalGoals} goal${totalGoals > 1 ? 's' : ''}.` : "No active goals.";
+
+            investorSummary.push({
+                investorId: invId,
+                name: (investor as any).name,
+                profileImage: (investor as any).userInfo?.profileImage?.storageKey,
+                totalGoals,
+                totalInvested,
+                totalCurrentValue,
+                progress,
+                insight
+            });
+        }
+
+        res.status(HttpStatus.OK).send({
+            message: constants.SUCCESS,
+            investors: investorSummary
+        });
+    } catch (e: any) {
+        next(new AppError(e.message, HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+}
+
+export { CreateGoal, GetGoals, GetGoalById, UpdateGoalOrders, GetTotalGoalsForInvestor, UpdateGoalTargetDate, GetAchievedGoals, CancelGoal, GetFamilyGoalsOverview, GetInvestorsWithGoalsSummary }
