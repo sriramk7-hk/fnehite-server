@@ -1,5 +1,5 @@
-import { formatISODate } from "../utils/util"
-import { updateOrderById, createOrder } from "../models/transactionmasters/ordermaster"
+import { formatISODate, calibrateSIP } from "../utils/util"
+import { updateOrderById, createOrder, getOrderById } from "../models/transactionmasters/ordermaster"
 import { TRANSACTION_PLAN_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, ORDER_STATUS_TEXT, TRANSACTION_PLAN_LABELS, ORDER_STATUS, PAYMENT_STATUS, ORDER_TYPE } from "../enums/transaction";
 import { createTransaction } from "../models/transactionmasters/transactionmaster";
 import { addDays, getDay, getMonth, getYear, isAfter, format, isEqual } from 'date-fns';
@@ -8,7 +8,7 @@ import { AppError } from "../utils/error-handler";
 import HttpStatus from 'http-status';
 import { addToHolding } from "../models/investormasters/holdingsmaster";
 import { logger } from "../utils/logger";
-import { generateSIPInstallment } from "../utils/purchases/mfpurchases";
+import { generateSIPInstallment, updateMFOrder } from "../utils/purchases/mfpurchases";
 import { GOAL_STATUS } from "../enums/investormasters";
 
 /**
@@ -148,8 +148,11 @@ export function getNextInstallmentDate(fromDate: Date, frequency: string, instal
 export const TransformSIPOrders = (plans: any, orders: any, transactions: any) => {
     return plans.map((plan: any) => {
 
-        let order = orders.find((od: any) => String(od.sipPlanOrderId) === String(plan._id))
-        let transactionForOrder = transactions.filter((tx: any) => String(tx.orderId) === String(order?._id))
+        let childOrders = orders.filter((od: any) => String(od.sipPlanOrderId) === String(plan._id));
+        let childOrderIds = new Set(childOrders.map((od: any) => String(od._id)));
+
+        let transactionForOrder = transactions.filter((tx: any) => childOrderIds.has(String(tx.orderId)));
+
         return {
             id: plan?._id,
             isActive: plan?.sipDetails.isActive ? true : false,
@@ -169,7 +172,8 @@ export const TransformSIPOrders = (plans: any, orders: any, transactions: any) =
                 statusText: tx?.status,
                 paymentStatus: tx?.paymentId?.status,
                 date: formatISODate(tx?.placedAt),
-            })) : [],
+                placedAt: tx?.placedAt
+            })).sort((a: any, b: any) => new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime()) : [],
             isLinkedToGoal: !!plan?.goalId,
             goalName: plan?.goalId?.goalName || "",
             placedAt: plan?.placedAt
@@ -181,19 +185,41 @@ export const GenerateSIPInstallment = async (order: any) => {
 
     try {
         console.log(`Proc essing SIP Order ID: ${order._id}, Investor ID: ${order.investorId}, Current Installments Filled: ${order.sipDetails.filledInstallments}/${order.sipDetails.totalInstallments}`);
+        let nextInstallmentDateFromDBRaw = order.sipDetails.nextInstallmentDate;
+        let nextInstallmentDateFromDB = format(nextInstallmentDateFromDBRaw, 'yyyy-MM-dd');
+        const today = format(new Date(), 'yyyy-MM-dd');
         let calculatedNextInstallmentDate = getNextInstallmentDate(
             order.sipDetails.filledInstallments === 0 ? new Date() : order.sipDetails.lastInstallmentDate,
             order.sipDetails.frequency, order.sipDetails.installmentDay);
 
-        let nextInstallmentDateFromDB = format(order.sipDetails.nextInstallmentDate, 'yyyy-MM-dd');
         console.log(`Calculated next installment date for Order ID: ${order._id} is ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')}`);
-        if (isAfter(nextInstallmentDateFromDB, format(new Date(), 'yyyy-MM-dd'))) {
-            logger.warn(`Next installment date ${nextInstallmentDateFromDB} is in the future for order ID: ${order._id}. Skipping installment generation.`);
-            return;
 
+        // If next installment is in the past, calibrate first
+        if (isAfter(today, nextInstallmentDateFromDB)) {
+            logger.info(`Next installment date ${nextInstallmentDateFromDB} is in the past for order ID: ${order._id}. Calibrating...`);
+            await calibrateSIP(order.mfPurchasePlanReferenceId);
+
+            // Reload order to get updated dates/installments
+            const updatedOrder = await getOrderById(String(order._id));
+            if (!updatedOrder) {
+                logger.error(`Could not reload order ${order._id} after calibration`);
+                return;
+            }
+            order = updatedOrder;
+            nextInstallmentDateFromDB = format(order.sipDetails.nextInstallmentDate, 'yyyy-MM-dd');
+
+            // Re-calculate based on updated order
+            calculatedNextInstallmentDate = getNextInstallmentDate(
+                order.sipDetails.filledInstallments === 0 ? new Date() : order.sipDetails.lastInstallmentDate,
+                order.sipDetails.frequency, order.sipDetails.installmentDay);
         }
 
-        if (isEqual(nextInstallmentDateFromDB, format(new Date(), 'yyyy-MM-dd'))) {
+        if (isAfter(nextInstallmentDateFromDB, today)) {
+            logger.warn(`Next installment date ${nextInstallmentDateFromDB} is in the future for order ID: ${order._id}. Skipping installment generation.`);
+            return;
+        }
+
+        if (isEqual(nextInstallmentDateFromDB, today)) {
             let isAllInstallmentsFilled = order.sipDetails.filledInstallments + 1 >= order.sipDetails.totalInstallments;
 
             let installment = await generateSIPInstallment({
@@ -233,6 +259,11 @@ export const GenerateSIPInstallment = async (order: any) => {
                         mfPurchaseOldReferenceId: installment?.old_id,
                     })
                 }
+
+                await updateMFOrder({
+                    id: installment?.id,
+                    state: ORDER_STATUS.CONFIRMED
+                })
             }
 
         } else {
