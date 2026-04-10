@@ -6,8 +6,8 @@ import constants from "../constants";
 import * as AuthType from "../types/auth";
 import { getPresignedUploadUrl } from "../utils/r2";
 import { createMedia, updateMediaStatus } from "../models/media";
-import { createMemory, getMemoriesByInvestorId, getMemoriesByGoalId } from "../models/memory";
-import { getProfileById } from "../models/investormasters/investorprofilemaster";
+import { createMemory, getMemoriesByInvestorId, getMemoriesByGoalId, getMemoryCount, getRecentMemories } from "../models/memory";
+import { getProfileById, getInvestorProfilesByClientId } from "../models/investormasters/investorprofilemaster";
 import { MEDIA_STATUS } from "../enums/status";
 import OrderModel from "../models/transactionmasters/ordermaster";
 import { ORDER_STATUS } from "../enums/transaction";
@@ -185,4 +185,70 @@ const GetGoalTimeline = async (req: express.Request, res: express.Response, next
     }
 };
 
-export { RequestUploadUrl, ConfirmUpload, GetTimeline, GetGoalTimeline };
+const GetOverview = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        let { clientId } = req.user as any;
+
+        let investors = await getInvestorProfilesByClientId(clientId);
+        const investorIds = investors.map(p => String(p._id));
+
+        // 2. Count all memories for the family
+        const totalMemories = await getMemoryCount(investorIds);
+
+        res.status(HttpStatus.OK).send({
+            message: constants.SUCCESS,
+            data: {
+                totalMilestones: totalMemories,
+                description: "Your wealth is more than numbers. It's the moments you've built together."
+            }
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const GetSummary = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        let { clientId } = req.user as any;
+
+        let investors = await getInvestorProfilesByClientId(clientId);
+        const investorIds = investors.map(p => String(p._id));
+
+        const result = [];
+
+        let recentMemories = await getRecentMemories(investorIds)
+
+        for (const profile of investors) {
+            const mems = recentMemories.filter((val: any) => String(val.investorId) === String(profile._id)) // Top 2 memories for the dynamic layout (1 large vs 2 small)
+
+            // Extract the profile image correctly from user info if available
+            let profileImage = profile.userInfo && (profile.userInfo as any).profileImage?.storageKey;
+
+            // Generate Role Subtext
+            const role = (profile.userType === constants.RELATIONAL_DB_NAMES.USERS) ? "HEAD OF FAMILY" : "CO-INVESTOR";
+            const totalCount = await getMemoryCount([String(profile._id)]);
+
+            result.push({
+                investorId: profile._id,
+                name: profile.name,
+                role,
+                profileImage,
+                memoryCount: totalCount,
+                memories: mems.map((m: any) => ({
+                    id: m._id,
+                    title: m.title,
+                    description: m.description,
+                    date: m.memoryDate,
+                    image: m.attachments?.[0]?.storageKey,
+                    goalName: m.goalId ? m.goalId.title : undefined
+                }))
+            });
+        }
+
+        res.status(HttpStatus.OK).send({ message: constants.SUCCESS, data: result });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export { RequestUploadUrl, ConfirmUpload, GetTimeline, GetGoalTimeline, GetOverview, GetSummary };

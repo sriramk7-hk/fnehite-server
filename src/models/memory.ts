@@ -38,3 +38,15 @@ export const getMemoriesByGoalId = async (goalId: string) => {
 export const deleteMemory = async (_id: string) => {
     return await MemoryModal.findByIdAndDelete(_id);
 }
+
+export const getMemoryCount = async (investorIds: string[]) => {
+    return await MemoryModal.countDocuments({ investorId: { $in: investorIds } });
+}
+
+export const getRecentMemories = async (investorIds: string[]) => {
+    return await MemoryModal.find({ investorId: { $in: investorIds } })
+        .populate('attachments')
+        .populate('goalId')
+        .sort({ memoryDate: -1 })
+        .limit(2)
+}
