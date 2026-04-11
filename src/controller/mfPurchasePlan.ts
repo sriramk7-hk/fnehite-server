@@ -36,7 +36,7 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
         let localSIPOrder = {} as any;
 
         if (sipOrder) {
-            localSIPOrder = FinalizeLocalSIPRecords(sipOrder.apiResponse, {
+            localSIPOrder = await FinalizeLocalSIPRecords(sipOrder.apiResponse, {
                 investorInternalId: sipOrder.investorInternalId,
                 fundInternalId: sipOrder.fundInternalId,
                 mandateId,

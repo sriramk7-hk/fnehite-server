@@ -19,6 +19,7 @@ const CreateGoal = async (req: express.Request, res: express.Response, next: exp
 
     let goal = await createGoal({ investorId, goalName, goalCategory, targetAmount, targetDate });
 
+    console.log("ORDER IDS", orderIds)
     if (orderIds && orderIds.length > 0) {
         await assignGoalToOrders(orderIds, String(goal._id));
     }

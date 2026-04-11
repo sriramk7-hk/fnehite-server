@@ -5,6 +5,7 @@ import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_PLAN_STATUS } from "../../enums/t
 import { SIP_FREQUENCY } from "../../enums/funds";
 import { getTransactionsByOrderIds } from "./transactionmaster";
 import { increaseGoalCurrentAmount, decreaseGoalCurrentAmount } from "../investormasters/goalmaster";
+import { BUNDLE_ORDER_ID_PREFIX } from "../../constants/funds";
 
 const mongoose = DB.getInstance();
 const ObjectId = mongoose.Types.ObjectId;
@@ -92,8 +93,8 @@ export const getActiveSIPOrders = async () => {
 
 export const getActiveSIPOrdersByMandateId = async (mandateId: string) => {
     const idObj = DB.getObjectId(mandateId);
-    return await OrderModel.find({ 
-        'sipDetails.mandateId': idObj, 
+    return await OrderModel.find({
+        'sipDetails.mandateId': idObj,
         transactionPlanStatus: { $in: [TRANSACTION_PLAN_STATUS.ACTIVE, TRANSACTION_PLAN_STATUS.CREATED] },
         orderType: ORDER_TYPE.SIP
     });
@@ -111,10 +112,23 @@ export const updateOrdersByIds = async (ids: string[], updateObj: Record<string,
 
 export const assignGoalToOrders = async (orderIds: string[], goalId: string) => {
     const goalIdObj = DB.getObjectId(goalId);
-    const orderIdObjs = orderIds.map(id => DB.getObjectId(id));
+    let resolvedOrderIds: string[] = [];
 
+    // Resolve bundle IDs to constituent orders
+    for (const id of orderIds) {
+        if (id.startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+            const bundleOrders = await OrderModel.find({ uniqueBundleOrderId: id });
+            resolvedOrderIds.push(...bundleOrders.map(o => String(o._id)));
+        } else {
+            resolvedOrderIds.push(id);
+        }
+    }
+
+    const orderIdObjs = resolvedOrderIds.map(id => DB.getObjectId(id));
     const orders = await OrderModel.find({ _id: { $in: orderIdObjs } });
     let amountToIncrement = 0;
+
+    console.log(orders)
 
     for (const order of orders) {
         if (order.orderType === ORDER_TYPE.SIP) {
@@ -141,9 +155,21 @@ export const assignGoalToOrders = async (orderIds: string[], goalId: string) => 
 }
 
 export const unassignOrdersFromGoal = async (orderIds: string[], goalId: string, shouldDecrementAmount: boolean = true) => {
-    const orderIdObjs = orderIds.map(id => DB.getObjectId(id));
+    const goalIdObj = DB.getObjectId(goalId);
+    let resolvedOrderIds: string[] = [];
 
-    const orders = await OrderModel.find({ _id: { $in: orderIdObjs }, goalId: DB.getObjectId(goalId) });
+    // Resolve bundle IDs to constituent orders
+    for (const id of orderIds) {
+        if (id.startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+            const bundleOrders = await OrderModel.find({ uniqueBundleOrderId: id });
+            resolvedOrderIds.push(...bundleOrders.map(o => String(o._id)));
+        } else {
+            resolvedOrderIds.push(id);
+        }
+    }
+
+    const orderIdObjs = resolvedOrderIds.map(id => DB.getObjectId(id));
+    const orders = await OrderModel.find({ _id: { $in: orderIdObjs }, goalId: goalIdObj });
     let amountToDecrement = 0;
 
     for (const order of orders) {
@@ -161,7 +187,7 @@ export const unassignOrdersFromGoal = async (orderIds: string[], goalId: string,
         }
     }
 
-    const updateResult = await OrderModel.updateMany({ _id: { $in: orderIdObjs }, goalId: DB.getObjectId(goalId) }, { goalId: null, isLinkedToGoal: false });
+    const updateResult = await OrderModel.updateMany({ _id: { $in: orderIdObjs }, goalId: goalIdObj }, { goalId: null, isLinkedToGoal: false });
 
     if (shouldDecrementAmount && amountToDecrement > 0) {
         await decreaseGoalCurrentAmount(goalId, amountToDecrement);
@@ -223,8 +249,8 @@ export const getOrdersLinkedWithGoals = async (goalIds: string[]) => {
 
 export const getSuccessfulChildOrdersBySIPPlanOrderIds = async (ids: string[]) => {
     const idObjs = ids.map(id => DB.getObjectId(id));
-    return await OrderModel.find({ 
-        sipPlanOrderId: { $in: idObjs }, 
-        status: ORDER_STATUS.SUCCESSFUL 
+    return await OrderModel.find({
+        sipPlanOrderId: { $in: idObjs },
+        status: ORDER_STATUS.SUCCESSFUL
     }).populate(POPULATE_FUND_WITH_AMC);
 }
