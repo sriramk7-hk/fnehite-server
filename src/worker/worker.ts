@@ -7,15 +7,12 @@ const StartWorker = () => {
     console.log("Worker started and scheduled tasks are set up.");
     cron.schedule("0 * * * *", async () => {
         await generateSIPInstallments();
+        await processGoalDeadlines();
     });
 
     // Cleanup pending media daily at midnight
     cron.schedule("0 0 * * *", async () => {
         await cleanupPendingMedia();
-    });
-
-    cron.schedule("*/2 * * * *", async () => {
-        await processGoalDeadlines();
     });
 }
 

@@ -10,16 +10,18 @@ const POST_BACK = "postback"
 const API_BASE_URL = `/${API}/${API_VERSION}`
 const WEBHOOKS_BASE_URL = `/${WEBHOOKS}/${API_VERSION}`
 const POST_BACK_BASE_URL = `/${POST_BACK}/${API_VERSION}`
-const FINTECH_PRIMITIVES_TARGET = constants.DEVELOPMENT
+const FINTECH_PRIMITIVES_TARGET = constants.PRODUCTION
 
 const SANDBOX_URL = "https://s.finprim.com"
 const PRODUCTION_URL = "https://api.fintechprimitives.com"
 const POA_SANDBOX_URL = "https://api.sandbox.cybrilla.com"
 
-const BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? SANDBOX_URL : PRODUCTION_URL
-const POA_BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? POA_SANDBOX_URL : ""
+const BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? SANDBOX_URL : SANDBOX_URL
+const POA_BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? POA_SANDBOX_URL : POA_SANDBOX_URL
 
-const DOMAIN = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? "https://regretable-raina-undetectably.ngrok-free.dev" : ""
+const DOMAIN = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ?
+	"https://regretable-raina-undetectably.ngrok-free.dev" :
+	"https://api.finhite.com"
 
 const REDIS_CACHE_KEYS = {
 	TOKEN_OBJ_KEY: "fintech-primitives-third-party-token-obj",
@@ -71,6 +73,7 @@ const ENDPOINTS = {
 	UPDATE_EMAIL_ADDRESS: `/${ENDPOINT_VERSION}/email_addresses`,
 
 	CREATE_DEMAT_ACCOUNT: `/${ENDPOINT_VERSION}/demat_accounts`,
+	UPDATE_DEMAT_ACCOUNT: `/${ENDPOINT_VERSION}/demat_accounts`,
 
 	GET_MF_INVESTMENT_ACCOUNT_BY_ID: (mfInvestmentId: string) => `/${ENDPOINT_VERSION}/mf_investment_accounts${mfInvestmentId}`,
 	CREATE_PATCH_MF_INVESTMENT_ACCOUNT: `/${ENDPOINT_VERSION}/mf_investment_accounts`,

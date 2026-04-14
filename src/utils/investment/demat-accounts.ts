@@ -13,9 +13,9 @@ async function createDematAccount(payload: any) {
 
 async function updateDematAccount(id: string, payload: any) {
   if (!id) throw new Error("Missing demat account id");
-  
+
   const res = await FintechPrimitivesServiceClient.put(
-    fintechPrimitives.ENDPOINTS.UPDATE_DEMAT_ACCOUNT(id),
+    fintechPrimitives.ENDPOINTS.UPDATE_DEMAT_ACCOUNT,
     { ...payload }
   );
   if (res && res.data) return res.data;
