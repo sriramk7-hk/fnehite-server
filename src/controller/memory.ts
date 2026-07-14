@@ -101,11 +101,11 @@ const GetTimeline = async (req: express.Request, res: express.Response, next: ex
         const memories = await getMemoriesByInvestorId(investorId as string);
 
         // 2. Fetch Orders (Milestones)
-        // We consider successful lump-sum payments as milestones for now.
-        const orders = await OrderModel.find({
-            investorId: investorId as string,
-            status: ORDER_STATUS.SUCCESSFUL
-        }).populate('items.fundId').sort({ placedAt: -1 });
+        // We consider successful lump-sum payments as milestones for now. (Uncomment in future if required)
+        // const orders = await OrderModel.find({
+        //     investorId: investorId as string,
+        //     status: ORDER_STATUS.SUCCESSFUL
+        // }).populate('items.fundId').sort({ placedAt: -1 });
 
         // 3. Merge and Sort
         const timeline = [
@@ -118,14 +118,14 @@ const GetTimeline = async (req: express.Request, res: express.Response, next: ex
                 attachments: m.attachments,
                 goalId: m.goalId
             })),
-            ...orders.map((o: any) => ({
-                id: o._id,
-                type: 'MILESTONE',
-                title: `Investment in ${o.items?.[0]?.fundId?.schemeName || 'Mutual Fund'}`,
-                description: `₹${o.totalAmount} invested`,
-                date: o.placedAt,
-                goalId: o.goalId
-            }))
+            // ...orders.map((o: any) => ({
+            //     id: o._id,
+            //     type: 'MILESTONE',
+            //     title: `Investment in ${o.items?.[0]?.fundId?.schemeName || 'Mutual Fund'}`,
+            //     description: `₹${o.totalAmount} invested`,
+            //     date: o.placedAt,
+            //     goalId: o.goalId
+            // }))
         ].sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
         res.status(HttpStatus.OK).send({

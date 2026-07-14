@@ -70,7 +70,7 @@ export const getTransactionsByInvestorId = async (id: string) => {
         path: 'amcId',
       }
     }, { path: "paymentId" }, { path: "orderId" }, { path: "investorId" }
-  ]);
+  ]).sort({ placedAt: -1 });
   return transactions;
 }
 

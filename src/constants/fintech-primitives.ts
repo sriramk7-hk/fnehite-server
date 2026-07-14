@@ -48,6 +48,7 @@ const ENDPOINTS = {
 	GET_FUND_INFORMATION_V1: (isin: string) => `/api/oms/fund_schemes/${isin}`,
 	CREATE_PATCH_MF_ORDER: `/${ENDPOINT_VERSION}/mf_purchases`,
 	GET_MF_ORDER: (id: string) => `/${ENDPOINT_VERSION}/mf_purchases/${id}`,
+	RETRY_MF_PURCHASE: (id: string) => `/${ENDPOINT_VERSION}/mf_purchases/${id}/retry`,
 	CREATE_PATCH_BATCH_MF_ORDER: `${ENDPOINT_VERSION}/mf_purchases/batch`,
 	CREATE_PATCH_RELATED_PARTIES: `${ENDPOINT_VERSION}/related_parties`,
 	CREATE_PATCH_REDEMPTION_ORDER: `/${ENDPOINT_VERSION}/mf_redemptions`,
@@ -55,6 +56,7 @@ const ENDPOINTS = {
 	CREATE_PATCH_PURCHASE_PLAN_SIP: `/${ENDPOINT_VERSION}/mf_purchase_plans`,
 	CREATE_BATCH_PATCH_PURCHASE_PLAN_SIP: `/${ENDPOINT_VERSION}/mf_purchase_plans/batch`,
 	GET_PURCHASE_PLAN_SIP: (id: string) => `/${ENDPOINT_VERSION}/mf_purchase_plans/${id}`,
+	CANCEL_PURCHASE_PLAN_SIP: `/${ENDPOINT_VERSION}/mf_purchase_plans/cancel`,
 	GENERATE_SIP_INSTALLMENT: `${ENDPOINT_VERSION}/mf_purchases`,
 
 	CREATE_INVESTOR_PROFILE: `/${ENDPOINT_VERSION}/investor_profiles`,

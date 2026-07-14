@@ -5,9 +5,9 @@ import { logger } from "../utils/logger";
 import { AppError } from "../utils/error-handler";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
-import { createBatchPurchasePlanSIP, updatePurchasePlanSIP } from "../utils/purchases/mfpurchases";
+import { createBatchPurchasePlanSIP, updatePurchasePlanSIP, cancelPurchasePlanSIP } from "../utils/purchases/mfpurchases";
 import { createOrder, updateOrderById, getSIPPlanOrdersForInvestor, getSIPOrdersForPlans, getOrderById } from "../models/transactionmasters/ordermaster";
-import { ORDER_TYPE, PAYMENT_METHODS, TRANSACTION_PLAN_STATUS } from "../enums/transaction";
+import { ORDER_TYPE, PAYMENT_METHODS, TRANSACTION_PLAN_STATUS, SIP_CANCELLATION_CODE } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import constants from "../constants";
 import { getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
@@ -133,4 +133,62 @@ const GetSIPForInvestors = async (req: express.Request, res: express.Response, n
 };
 
 
-export { CreateSIP, GetSIPForInvestors, PurchasePlanConsentUpdation, CreateBatchSIP };
+const CancelSIP = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const { orderId }: { orderId: string } = req.params as any;
+        const { cancellationCode, cancellationReason } = req.body as { cancellationCode?: string; cancellationReason?: string };
+
+        if (!orderId) {
+            next(new AppError("Missing orderId", HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        const allowedCodes = Object.values(SIP_CANCELLATION_CODE) as string[];
+        if (!cancellationCode || !allowedCodes.includes(cancellationCode)) {
+            next(new AppError("Invalid or missing cancellationCode", HttpStatus.BAD_REQUEST));
+            return;
+        }
+        if (cancellationCode === SIP_CANCELLATION_CODE.CUSTOM_REASON && !cancellationReason) {
+            next(new AppError("cancellationReason is required when cancellationCode is 'custom_reason'", HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        const order = await getOrderById(orderId);
+        if (!order) {
+            next(new AppError("SIP order not found", HttpStatus.NOT_FOUND));
+            return;
+        }
+        if (order.orderType !== ORDER_TYPE.SIP || !order.mfPurchasePlanReferenceId) {
+            next(new AppError("Order is not an SIP purchase plan", HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        const nonCancellable: string[] = [
+            TRANSACTION_PLAN_STATUS.CANCELLED,
+            TRANSACTION_PLAN_STATUS.COMPLETED,
+            TRANSACTION_PLAN_STATUS.FAILED,
+        ];
+        if (order.transactionPlanStatus && nonCancellable.includes(order.transactionPlanStatus)) {
+            next(new AppError(`SIP cannot be cancelled in state '${order.transactionPlanStatus}'`, HttpStatus.BAD_REQUEST));
+            return;
+        }
+
+        await cancelPurchasePlanSIP({
+            id: order.mfPurchasePlanReferenceId,
+            cancellation_code: cancellationCode,
+            ...(cancellationCode === SIP_CANCELLATION_CODE.CUSTOM_REASON ? { cancellation_reason: cancellationReason } : {}),
+        });
+
+        await updateOrderById(orderId, {
+            transactionPlanStatus: TRANSACTION_PLAN_STATUS.CANCELLED,
+            "sipDetails.isActive": false,
+        });
+
+        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+    } catch (error: any) {
+        logger.error('CancelSIP error', error);
+        next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+};
+
+export { CreateSIP, GetSIPForInvestors, PurchasePlanConsentUpdation, CreateBatchSIP, CancelSIP };

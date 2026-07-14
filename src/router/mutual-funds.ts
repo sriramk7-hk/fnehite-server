@@ -5,7 +5,7 @@ import {
     CreatePayment, GetOrderReviewStatus, OrderConsentUpdation,
     CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, GetOrderStatus, CreateBatchLumpsumOrder
 } from "../controller/mfPurchase"
-import { CreateSIP, GetSIPForInvestors, CreateBatchSIP, PurchasePlanConsentUpdation } from "../controller/mfPurchasePlan"
+import { CreateSIP, GetSIPForInvestors, CreateBatchSIP, PurchasePlanConsentUpdation, CancelSIP } from "../controller/mfPurchasePlan"
 import { CreateRedemption, CompleteRedemption } from "../controller/mfRedemption"
 import { cacheMiddleware } from "../middleware/redis"
 import constants from "../constants"
@@ -34,6 +34,7 @@ const WITH_TOKEN = (router: express.Router) => {
     router.post("/purchase/retry", CatchAsync(RetryLumpsumPurchase))
     router.post("/purchase/sip", CheckInvestorReadiness, CatchAsync(CreateSIP))
     router.post("/batch/purchase/sip", CheckInvestorReadiness, CatchAsync(CreateBatchSIP))
+    router.post("/sip/cancel/:orderId", CatchAsync(CancelSIP))
     router.post("/redemption/create", CheckInvestorReadiness, CatchAsync(CreateRedemption))
     router.post("/redemption/complete", CatchAsync(CompleteRedemption))
     router.post("/purchase/payment", CatchAsync(CreatePayment))

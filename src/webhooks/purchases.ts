@@ -5,10 +5,11 @@ import { createWebhooksEvent, getEventByMasterId } from "../models/webhooksevent
 import { updateOrderById, getOrderById } from "../models/transactionmasters/ordermaster";
 import { getTransactionByMfPurchaseReferenceId, updateTransactionById } from "../models/transactionmasters/transactionmaster";
 import fintechPrimitives from "../constants/fintech-primitives";
-import { ORDER_STATUS, TRANSACTION_STATUS } from "../enums/transaction";
+import { ORDER_STATUS, TRANSACTION_STATUS, PAYMENT_STATUS, FAILURE_CODES } from "../enums/transaction";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { addToHolding, updateHoldingsFolio } from "../models/investormasters/holdingsmaster";
 import { increaseGoalCurrentAmount } from "../models/investormasters/goalmaster";
+import { updatePayment } from "../models/transactionmasters/paymentsmaster";
 
 export const PURCHASE_EVENTS = {
     MF_PURCHASE_CREATED: "mf_purchase.created",
@@ -43,6 +44,10 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
         if (status === ORDER_STATUS.FAILED) {
             updateObj.errorCode = purchaseObj?.failure_code || "Unknown error";
             await updateTransactionById(String(transaction?._id), { status: TRANSACTION_STATUS.FAILED });
+            const paymentFailureCodes = [FAILURE_CODES.PAYMENT_FAILED_BY_USER, FAILURE_CODES.PAYMENT_FAILURE];
+            if (paymentFailureCodes.includes(purchaseObj?.failure_code) && transaction?.paymentId) {
+                await updatePayment(String(transaction.paymentId), { status: PAYMENT_STATUS.FAILED, errorReason: "Payment failed" });
+            }
         } else if (status === ORDER_STATUS.SUCCESSFUL) {
             let fund = await getFundByISIN(isin)
             // update holding: add invested amount and units (if computed)

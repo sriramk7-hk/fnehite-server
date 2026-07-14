@@ -26,6 +26,19 @@ async function createMFOrder(payload: any) {
 	}
 }
 
+async function retryMFPurchase(mfPurchaseReferenceId: string) {
+	try {
+		const endpoint = fintechPrimitives.ENDPOINTS.RETRY_MF_PURCHASE(mfPurchaseReferenceId);
+		logger.info('Calling Fintech Primitives retry MF purchase', { endpoint });
+		const resp = await FintechPrimitivesServiceClient.post(endpoint as string);
+		logger.info('Fintech Primitives MF retry response', resp.data);
+		return resp.data;
+	} catch (error: any) {
+		logger.error("Error retrying MF Order:", error.response?.data || error.message || error);
+		throw new Error("Failed to retry MF Order");
+	}
+}
+
 async function createBatchMFOrder(payload: any) {
 	try {
 		const resp = await FintechPrimitivesServiceClient.post(fintechPrimitives.ENDPOINTS.CREATE_PATCH_BATCH_MF_ORDER as string, payload);
@@ -133,6 +146,18 @@ async function updatePurchasePlanSIP(payload: any) {
 	}
 }
 
+async function cancelPurchasePlanSIP(payload: { id: string; cancellation_code: string; cancellation_reason?: string }) {
+	try {
+		logger.info('Calling Fintech Primitives cancel Purchase Plan SIP', { endpoint: fintechPrimitives.ENDPOINTS.CANCEL_PURCHASE_PLAN_SIP, payload });
+		const resp = await FintechPrimitivesServiceClient.post(fintechPrimitives.ENDPOINTS.CANCEL_PURCHASE_PLAN_SIP as string, payload);
+		logger.info('Fintech Primitives Purchase Plan SIP cancel response', resp.data);
+		return resp.data;
+	} catch (error: any) {
+		logger.error("Error cancelling Purchase Plan SIP:", error.response?.data || error.message || error);
+		throw new Error("Failed to cancel Purchase Plan SIP");
+	}
+}
+
 async function generateSIPInstallment(payload: any) {
 	try {
 		logger.info('Calling Fintech Primitives Generate Installment SIP', { endpoint: fintechPrimitives.ENDPOINTS.GENERATE_SIP_INSTALLMENT, payload });
@@ -145,4 +170,4 @@ async function generateSIPInstallment(payload: any) {
 	}
 }
 
-export { createMFOrder, getMFOrder, createBatchMFOrder, updateBatchMFOrder, generateUniqueBundleOrderId, updatePurchasePlanSIP, updateMFOrder, createBatchPurchasePlanSIP, createMFRedemption, updateMFRedemption, createPurchasePlanSIP, generateSIPInstallment }
+export { createMFOrder, getMFOrder, createBatchMFOrder, updateBatchMFOrder, generateUniqueBundleOrderId, updatePurchasePlanSIP, cancelPurchasePlanSIP, updateMFOrder, createBatchPurchasePlanSIP, createMFRedemption, updateMFRedemption, createPurchasePlanSIP, generateSIPInstallment, retryMFPurchase }

@@ -2,7 +2,7 @@ import express from "express";
 import HttpStatus from "http-status";
 import constantsFP from "../constants/fintech-primitives";
 import { logger } from "../utils/logger";
-import { createMFOrder, generateUniqueBundleOrderId, getMFOrder, updateMFOrder, updateBatchMFOrder } from "../utils/purchases/mfpurchases";
+import { createMFOrder, generateUniqueBundleOrderId, getMFOrder, updateMFOrder, updateBatchMFOrder, retryMFPurchase } from "../utils/purchases/mfpurchases";
 import { createOrder, updateOrderById, getOrderById, getOrdersByUniqueBundleOrderId, updateOrdersByIds } from "../models/transactionmasters/ordermaster";
 import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId, getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN, getFundByBundleId } from "../models/mutualfundsmaster";
@@ -512,41 +512,26 @@ const CompleteLumpsumOrder = async (req: express.Request, res: express.Response,
 
 const RetryLumpsumPurchase = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { orderId, ip_address } = req.body;
+        const { orderId } = req.body;
         if (!orderId) {
             return res.status(HttpStatus.BAD_REQUEST).send({ message: 'Missing orderId' });
         }
 
-        // Fetch order and related transaction
         const tx = await getTransactionByOrderId(String(orderId));
         if (!tx) {
             next(new AppError('No transactions found for order', HttpStatus.BAD_REQUEST));
             return;
         }
 
-        // Fetch investor and fund
-        const investor = await getProfileById(String(tx?.investorId));
-        const fund = await getFundByISIN(String(tx?.fundId));
-        if (!investor) return res.status(HttpStatus.NOT_FOUND).send({ message: 'Investor profile not found' });
-        if (!fund) return res.status(HttpStatus.NOT_FOUND).send({ message: 'Fund not found' });
+        const mfPurchaseReferenceId = String(tx?.mfPurchaseReferenceId || "");
+        if (!mfPurchaseReferenceId) {
+            return res.status(HttpStatus.BAD_REQUEST).send({ message: 'Order has no FP purchase reference — cannot retry' });
+        }
 
-        let investmentAccount = await getInvestmentAccountByInvestorProfile(String(investor?._id || ''));
-        const payload = {
-            mf_investment_account: investmentAccount?.investaccountMasterId || "",
-            scheme: fund.isin,
-            amount: tx.amount,
-            user_ip: ip_address
-        };
-
-        logger.info('Retrying Fintech Primitives MF order', { endpoint: constantsFP.ENDPOINTS.CREATE_PATCH_MF_ORDER, payload });
         try {
-            const respData = await createMFOrder(payload);
-            logger.info('Fintech Primitives MF order retry response', respData);
-            const externalRef = respData?.id || "";
-            if (externalRef) {
-                await updateTransactionById(String(tx._id), { mfPurchaseReferenceId: externalRef, status: TRANSACTION_STATUS.PENDING });
-            }
-            await updateOrderById(String(orderId), { status: ORDER_STATUS.SUBMITTED });
+            const respData = await retryMFPurchase(mfPurchaseReferenceId);
+            await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.PENDING });
+            await updateOrderById(String(orderId), { status: ORDER_STATUS.PENDING, errorCode: null });
             return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId, transactionId: tx._id, remote: respData });
         } catch (err: any) {
             logger.error('Retry MF order call failed', err.response?.data || err.message || err);
