@@ -1,6 +1,6 @@
 import express from "express"
 import { CatchAsync } from "../utils/error-handler"
-import { GetIndividualMutualFunds, GetBundleMutualFunds } from "../controller/mutualfunds"
+import { GetIndividualMutualFunds, GetPaginatedIndividualMutualFunds, GetBundleMutualFunds } from "../controller/mutualfunds"
 import {
     CreatePayment, GetOrderReviewStatus, OrderConsentUpdation,
     CreateLumpsumPurchase, CompleteLumpsumOrder, RetryLumpsumPurchase, GetOrderStatus, CreateBatchLumpsumOrder
@@ -15,6 +15,7 @@ import { FetchAndSyncInvestmentAccountReturns, FetchAndSyncSchemeWiseReturns, Fe
 
 const WITH_TOKEN = (router: express.Router) => {
     router.get("/fetch/individual/funds", CatchAsync(GetIndividualMutualFunds))
+    router.get("/fetch/individual/funds/list", CatchAsync(GetPaginatedIndividualMutualFunds))
     router.get("/fetch/bundled/funds", CatchAsync(GetBundleMutualFunds))
     router.get("/fetch/sips/:investorId", CatchAsync(GetSIPForInvestors))
     router.get("/fetch/pending/orders/:investorId", CatchAsync(GetPendingOrdersInvestor))

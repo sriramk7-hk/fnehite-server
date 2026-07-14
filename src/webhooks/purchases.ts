@@ -38,6 +38,7 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
     let folioNumber = purchaseObj?.folio_number
     let isin = purchaseObj?.scheme
     let amount = purchaseObj?.amount
+    console.log("STATUS", status)
     if (transaction) {
         if (status === ORDER_STATUS.FAILED) {
             updateObj.errorCode = purchaseObj?.failure_code || "Unknown error";
@@ -54,6 +55,8 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
                     await increaseGoalCurrentAmount(String(plan?.goalId), Number(transaction.amount));
                 }
             }
+
+            console.log("UPDATED HOLDINGS")
             await addToHolding(String(transaction.investorId), String(transaction.fundId), Number(transaction.amount), 0);
             await updateHoldingsFolio(String(fund?._id), String(transaction?.investorId), folioNumber, amount)
             await updateTransactionById(String(transaction?._id), { folioNumber });

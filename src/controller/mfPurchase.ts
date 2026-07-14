@@ -7,6 +7,7 @@ import { createOrder, updateOrderById, getOrderById, getOrdersByUniqueBundleOrde
 import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId, getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN, getFundByBundleId } from "../models/mutualfundsmaster";
 import { BUNDLE_ORDER_ID_PREFIX } from "../constants/funds";
+import { isBatchedOrderId } from "../constants/cart";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_STATUS } from "../enums/transaction";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
@@ -91,7 +92,7 @@ const GetOrderReviewStatus = async (req: express.Request, res: express.Response,
             return;
         }
 
-        if (String(orderId).startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+        if (isBatchedOrderId(String(orderId))) {
             const orders = await getOrdersByUniqueBundleOrderId(String(orderId));
             if (!orders || orders.length === 0) {
                 next(new AppError('Orders not found', HttpStatus.NOT_FOUND));
@@ -137,7 +138,7 @@ const OrderConsentUpdation = async (req: express.Request, res: express.Response,
             return;
         }
 
-        if (String(orderId).startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+        if (isBatchedOrderId(String(orderId))) {
             const orders = await getOrdersByUniqueBundleOrderId(String(orderId));
             if (!orders || orders.length === 0) {
                 next(new AppError('Orders not found', HttpStatus.NOT_FOUND));
@@ -246,7 +247,7 @@ const CreatePayment = async (req: express.Request, res: express.Response, next: 
             return;
         }
 
-        if (String(orderId).startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+        if (isBatchedOrderId(String(orderId))) {
             let orders = await getOrdersByUniqueBundleOrderId(String(orderId));
             if (!orders || orders.length === 0) {
                 next(new AppError('Orders not found', HttpStatus.NOT_FOUND));
@@ -375,7 +376,7 @@ const GetOrderStatus = async (req: express.Request, res: express.Response, next:
     try {
         let { orderId } = req.params as any
 
-        if (String(orderId).startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+        if (isBatchedOrderId(String(orderId))) {
             const orders = await getOrdersByUniqueBundleOrderId(String(orderId));
             if (!orders || orders.length === 0) {
                 next(new AppError('Orders not found', HttpStatus.NOT_FOUND));
@@ -433,7 +434,7 @@ const CompleteLumpsumOrder = async (req: express.Request, res: express.Response,
         const { orderId } = req.body;
         if (!orderId) { next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST)); return; }
 
-        if (String(orderId).startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+        if (isBatchedOrderId(String(orderId))) {
             const orders = await getOrdersByUniqueBundleOrderId(String(orderId));
             if (!orders || orders.length === 0) {
                 next(new AppError('Orders not found', HttpStatus.NOT_FOUND));

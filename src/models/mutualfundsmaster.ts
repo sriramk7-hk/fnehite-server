@@ -110,6 +110,44 @@ export async function getIndividualMutualFunds() {
   return funds;
 }
 
+export async function getPaginatedIndividualMutualFunds(params: {
+  page: number;
+  limit: number;
+  search?: string;
+  subCategory?: string;
+  sortBy?: 'name';
+  sortDir?: 'asc' | 'desc';
+}) {
+  const { page, limit, search, subCategory, sortBy = 'name', sortDir = 'asc' } = params;
+
+  const query: Record<string, unknown> = { package: FUND_PACKAGE.INDIVIDUAL, isActive: true };
+  if (subCategory && (Object.values(FUND_SUB_CATEGORY) as string[]).includes(subCategory)) {
+    query.subCategory = subCategory;
+  }
+  if (search && search.trim().length > 0) {
+    query.schemeName = { $regex: search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+  }
+
+  const sortField = sortBy === 'name' ? 'schemeName' : 'schemeName';
+  const sortSpec: Record<string, 1 | -1> = { [sortField]: sortDir === 'desc' ? -1 : 1 };
+
+  const skip = Math.max(0, (page - 1) * limit);
+
+  const [funds, total] = await Promise.all([
+    mutualFundMasterModal
+      .find(query)
+      .populate('amcId', 'name code image -_id')
+      .select('-__v -createdAt -updatedAt')
+      .sort(sortSpec)
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    mutualFundMasterModal.countDocuments(query),
+  ]);
+
+  return { funds, total, hasMore: skip + funds.length < total };
+}
+
 export async function getBundleMutualFunds() {
   const funds = await mutualFundMasterModal.find({ package: FUND_PACKAGE.BUNDLE, isActive: true })
     .populate({

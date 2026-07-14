@@ -6,6 +6,7 @@ import { SIP_FREQUENCY } from "../../enums/funds";
 import { getTransactionsByOrderIds } from "./transactionmaster";
 import { increaseGoalCurrentAmount, decreaseGoalCurrentAmount } from "../investormasters/goalmaster";
 import { BUNDLE_ORDER_ID_PREFIX } from "../../constants/funds";
+import { isBatchedOrderId } from "../../constants/cart";
 
 const mongoose = DB.getInstance();
 const ObjectId = mongoose.Types.ObjectId;
@@ -116,7 +117,7 @@ export const assignGoalToOrders = async (orderIds: string[], goalId: string) => 
 
     // Resolve bundle IDs to constituent orders
     for (const id of orderIds) {
-        if (id.startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+        if (isBatchedOrderId(id)) {
             const bundleOrders = await OrderModel.find({ uniqueBundleOrderId: id });
             resolvedOrderIds.push(...bundleOrders.map(o => String(o._id)));
         } else {
@@ -160,7 +161,7 @@ export const unassignOrdersFromGoal = async (orderIds: string[], goalId: string,
 
     // Resolve bundle IDs to constituent orders
     for (const id of orderIds) {
-        if (id.startsWith(BUNDLE_ORDER_ID_PREFIX)) {
+        if (isBatchedOrderId(id)) {
             const bundleOrders = await OrderModel.find({ uniqueBundleOrderId: id });
             resolvedOrderIds.push(...bundleOrders.map(o => String(o._id)));
         } else {
