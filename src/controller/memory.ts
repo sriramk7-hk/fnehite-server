@@ -6,11 +6,35 @@ import constants from "../constants";
 import * as AuthType from "../types/auth";
 import { getPresignedUploadUrl } from "../utils/r2";
 import { createMedia, updateMediaStatus } from "../models/media";
-import { createMemory, getMemoriesByInvestorId, getMemoriesByGoalId, getMemoryCount, getRecentMemories } from "../models/memory";
+import { createMemory, getMemoriesByInvestorId, getMemoriesByInvestorIds, getMemoriesByGoalId, getMemoriesByOrderId, getMemoryCount, getMemoryCountByYear, getRecentMemories } from "../models/memory";
 import { getProfileById, getInvestorProfilesByClientId } from "../models/investormasters/investorprofilemaster";
+import { getGoalsByInvestorId, getGoalsByInvestorIds, getAchievedGoalsByInvestorIds } from "../models/investormasters/goalmaster";
 import { MEDIA_STATUS } from "../enums/status";
+import { MEMORY_INVESTMENT_TYPE, TIMELINE_ENTRY_TYPE, MEMBER_ROLE, MemberRole } from "../enums/memory";
 import OrderModel from "../models/transactionmasters/ordermaster";
 import { ORDER_STATUS } from "../enums/transaction";
+
+// GOAL_WON handles the 100% case; keep progress-only thresholds here.
+const AUTO_MILESTONE_THRESHOLDS = [10, 25, 50, 75, 100];
+const AUTO_MILESTONE_PROGRESS_THRESHOLDS = [10, 25, 50, 75];
+
+const resolveMemberRole = (profile: any): MemberRole =>
+    profile.userType === constants.RELATIONAL_DB_NAMES.USERS
+        ? MEMBER_ROLE.HEAD_OF_FAMILY
+        : MEMBER_ROLE.CO_INVESTOR;
+
+const buildInvestorSummary = (profile: any) => ({
+    id: String(profile._id),
+    name: profile.name,
+    role: resolveMemberRole(profile),
+    profileImage: profile.userInfo && (profile.userInfo as any).profileImage?.storageKey,
+});
+
+const decimalToNumber = (val: any): number => {
+    if (val == null) return 0;
+    const parsed = parseFloat(val?.toString?.() ?? String(val));
+    return Number.isFinite(parsed) ? parsed : 0;
+};
 
 const RequestUploadUrl = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
@@ -58,10 +82,19 @@ const RequestUploadUrl = async (req: express.Request, res: express.Response, nex
 const ConfirmUpload = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
         const { id: userId } = req.user as AuthType.UserType;
-        const { memoryId, mediaId, investorId, goalId, title, description, memoryDate } = req.body;
+        const { memoryId, mediaId, investorId, goalId, orderId, investmentType, title, description, memoryDate } = req.body;
 
         if (!mediaId || !investorId || !title) {
             throw new AppError("mediaId, investorId and title are required", HttpStatus.BAD_REQUEST);
+        }
+
+        // orderId and investmentType are all-or-nothing: linking a memory to an
+        // investment requires both so the timeline query and enum validation stay consistent.
+        if ((orderId && !investmentType) || (!orderId && investmentType)) {
+            throw new AppError("orderId and investmentType must be provided together", HttpStatus.BAD_REQUEST);
+        }
+        if (investmentType && !Object.values(MEMORY_INVESTMENT_TYPE).includes(investmentType)) {
+            throw new AppError("Invalid investmentType", HttpStatus.BAD_REQUEST);
         }
 
         // 1. Update Media status
@@ -74,6 +107,8 @@ const ConfirmUpload = async (req: express.Request, res: express.Response, next: 
             userId,
             investorId,
             goalId,
+            orderId,
+            investmentType,
             title,
             description,
             attachments: [mediaId],
@@ -89,44 +124,112 @@ const ConfirmUpload = async (req: express.Request, res: express.Response, next: 
     }
 };
 
+const GetOrderTimeline = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const { orderId } = req.params;
+
+        if (!orderId) {
+            throw new AppError("orderId is required", HttpStatus.BAD_REQUEST);
+        }
+
+        const memories = await getMemoriesByOrderId(orderId as string);
+
+        res.status(HttpStatus.OK).send({
+            message: constants.SUCCESS,
+            data: memories
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 const GetTimeline = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
         const { investorId } = req.params;
+        const { clientId } = req.user as any;
 
         if (!investorId) {
             throw new AppError("investorId is required", HttpStatus.BAD_REQUEST);
         }
 
-        // 1. Fetch Memories
+        // 1. Memories (with goal populated for chip data)
         const memories = await getMemoriesByInvestorId(investorId as string);
 
-        // 2. Fetch Orders (Milestones)
-        // We consider successful lump-sum payments as milestones for now. (Uncomment in future if required)
-        // const orders = await OrderModel.find({
-        //     investorId: investorId as string,
-        //     status: ORDER_STATUS.SUCCESSFUL
-        // }).populate('items.fundId').sort({ placedAt: -1 });
+        const memoryEntries = memories.map((m: any) => ({
+            id: String(m._id),
+            type: TIMELINE_ENTRY_TYPE.MEMORY,
+            title: m.title,
+            description: m.description,
+            date: m.memoryDate,
+            attachments: m.attachments,
+            spentAmount: m.spentAmount,
+            goal: m.goalId ? {
+                id: String(m.goalId._id),
+                goalName: m.goalId.goalName,
+                goalCategory: m.goalId.goalCategory,
+            } : undefined,
+        }));
 
-        // 3. Merge and Sort
-        const timeline = [
-            ...memories.map((m: any) => ({
-                id: m._id,
-                type: 'MEMORY',
-                title: m.title,
-                description: m.description,
-                date: m.memoryDate,
-                attachments: m.attachments,
-                goalId: m.goalId
-            })),
-            // ...orders.map((o: any) => ({
-            //     id: o._id,
-            //     type: 'MILESTONE',
-            //     title: `Investment in ${o.items?.[0]?.fundId?.schemeName || 'Mutual Fund'}`,
-            //     description: `₹${o.totalAmount} invested`,
-            //     date: o.placedAt,
-            //     goalId: o.goalId
-            // }))
-        ].sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        // 2. Auto-milestones — walk each goal's successful order history and emit
+        //    an entry each time cumulative amount crosses 10/25/50/75/100 % of target.
+        const goals = await getGoalsByInvestorId(investorId as string);
+        const autoMilestoneEntries: any[] = [];
+
+        for (const goal of goals) {
+            const target = decimalToNumber((goal as any).targetAmount);
+            if (target <= 0) continue;
+
+            const orders = await OrderModel.find({
+                goalId: goal._id,
+                status: ORDER_STATUS.SUCCESSFUL,
+            }).sort({ placedAt: 1 });
+
+            let cumulative = 0;
+            let nextThresholdIdx = 0;
+
+            for (const order of orders) {
+                cumulative += decimalToNumber((order as any).totalAmount);
+                const pct = (cumulative / target) * 100;
+                let threshold = AUTO_MILESTONE_THRESHOLDS[nextThresholdIdx];
+                while (threshold !== undefined && pct >= threshold) {
+                    autoMilestoneEntries.push({
+                        id: `auto-${goal._id}-${threshold}`,
+                        type: TIMELINE_ENTRY_TYPE.AUTO_MILESTONE,
+                        title: `${goal.goalName} goal hit ${threshold}%`,
+                        date: (order as any).placedAt,
+                        goalName: goal.goalName,
+                        progressPercent: threshold,
+                    });
+                    nextThresholdIdx += 1;
+                    threshold = AUTO_MILESTONE_THRESHOLDS[nextThresholdIdx];
+                }
+                if (nextThresholdIdx >= AUTO_MILESTONE_THRESHOLDS.length) break;
+            }
+        }
+
+        // 3. Events — narrative facts scoped to the family/account.
+        const eventEntries: any[] = [];
+        if (clientId) {
+            const familyProfiles = await getInvestorProfilesByClientId(clientId);
+            if (familyProfiles.length > 0) {
+                const earliest = familyProfiles.reduce((min: any, p: any) => (
+                    !min || new Date(p.createdAt).getTime() < new Date(min.createdAt).getTime() ? p : min
+                ), null as any);
+                if (earliest) {
+                    const memberCount = familyProfiles.length;
+                    eventEntries.push({
+                        id: `event-family-created-${clientId}`,
+                        type: TIMELINE_ENTRY_TYPE.EVENT,
+                        title: 'Family account created',
+                        description: `The day it all started — ${memberCount} member${memberCount === 1 ? '' : 's'} onboarded.`,
+                        date: earliest.createdAt,
+                    });
+                }
+            }
+        }
+
+        const timeline = [...memoryEntries, ...autoMilestoneEntries, ...eventEntries]
+            .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
         res.status(HttpStatus.OK).send({
             message: constants.SUCCESS,
@@ -192,15 +295,146 @@ const GetOverview = async (req: express.Request, res: express.Response, next: ex
         let investors = await getInvestorProfilesByClientId(clientId);
         const investorIds = investors.map(p => String(p._id));
 
-        // 2. Count all memories for the family
         const totalMemories = await getMemoryCount(investorIds);
+        const currentYear = new Date().getFullYear();
+        const thisYearCount = investorIds.length ? await getMemoryCountByYear(investorIds, currentYear) : 0;
+
+        const byMember = await Promise.all(
+            investors.map(async (p) => ({
+                investorId: String(p._id),
+                name: p.name,
+                count: await getMemoryCount([String(p._id)]),
+            }))
+        );
+
+        const memberProfiles = investors.map(buildInvestorSummary);
 
         res.status(HttpStatus.OK).send({
             message: constants.SUCCESS,
             data: {
                 totalMilestones: totalMemories,
-                description: "Your wealth is more than numbers. It's the moments you've built together."
+                description: "Your wealth is more than numbers. It's the moments you've built together.",
+                byMember,
+                thisYearCount,
+                memberProfiles,
             }
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const GetFamilyTimeline = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+        const { clientId } = req.user as any;
+        if (!clientId) {
+            throw new AppError("clientId is required", HttpStatus.UNAUTHORIZED);
+        }
+
+        const familyProfiles = await getInvestorProfilesByClientId(clientId);
+        if (familyProfiles.length === 0) {
+            res.status(HttpStatus.OK).send({ message: constants.SUCCESS, data: [] });
+            return;
+        }
+
+        const investorById = new Map(familyProfiles.map((p: any) => [String(p._id), p]));
+        const investorIds = familyProfiles.map((p: any) => String(p._id));
+
+        // 1. Memory entries — every captured moment across the family.
+        const memories = await getMemoriesByInvestorIds(investorIds);
+        const memoryEntries = memories.map((m: any) => {
+            const profile = investorById.get(String(m.investorId));
+            return {
+                id: String(m._id),
+                type: TIMELINE_ENTRY_TYPE.MEMORY,
+                title: m.title,
+                description: m.description,
+                date: m.memoryDate,
+                attachments: m.attachments,
+                spentAmount: m.spentAmount,
+                goal: m.goalId ? {
+                    id: String(m.goalId._id),
+                    goalName: m.goalId.goalName,
+                    goalCategory: m.goalId.goalCategory,
+                } : undefined,
+                investor: profile ? buildInvestorSummary(profile) : undefined,
+            };
+        });
+
+        // 2. Auto-milestone entries — 10/25/50/75 % of each goal's target.
+        //    100% is emitted separately as GOAL_WON so wins can be filtered/celebrated.
+        const goals = await getGoalsByInvestorIds(investorIds);
+        const autoMilestoneEntries: any[] = [];
+        for (const goal of goals) {
+            const target = decimalToNumber((goal as any).targetAmount);
+            if (target <= 0) continue;
+
+            const orders = await OrderModel.find({
+                goalId: goal._id,
+                status: ORDER_STATUS.SUCCESSFUL,
+            }).sort({ placedAt: 1 });
+
+            let cumulative = 0;
+            let nextIdx = 0;
+            for (const order of orders) {
+                cumulative += decimalToNumber((order as any).totalAmount);
+                const pct = (cumulative / target) * 100;
+                let threshold = AUTO_MILESTONE_PROGRESS_THRESHOLDS[nextIdx];
+                while (threshold !== undefined && pct >= threshold) {
+                    const profile = investorById.get(String((goal as any).investorId));
+                    autoMilestoneEntries.push({
+                        id: `auto-${goal._id}-${threshold}`,
+                        type: TIMELINE_ENTRY_TYPE.AUTO_MILESTONE,
+                        title: `${goal.goalName} goal hit ${threshold}%`,
+                        date: (order as any).placedAt,
+                        goalName: goal.goalName,
+                        progressPercent: threshold,
+                        investor: profile ? buildInvestorSummary(profile) : undefined,
+                    });
+                    nextIdx += 1;
+                    threshold = AUTO_MILESTONE_PROGRESS_THRESHOLDS[nextIdx];
+                }
+                if (nextIdx >= AUTO_MILESTONE_PROGRESS_THRESHOLDS.length) break;
+            }
+        }
+
+        // 3. Goal-won entries — one per achieved goal.
+        const achievedGoals = await getAchievedGoalsByInvestorIds(investorIds);
+        const goalWonEntries = achievedGoals.map((g: any) => {
+            const profile = investorById.get(String(g.investorId));
+            return {
+                id: `goal-won-${g._id}`,
+                type: TIMELINE_ENTRY_TYPE.GOAL_WON,
+                title: `${g.goalName} — goal achieved!`,
+                date: g.completionDate || g.updatedAt,
+                goal: {
+                    id: String(g._id),
+                    goalName: g.goalName,
+                    goalCategory: g.goalCategory,
+                },
+                investor: profile ? buildInvestorSummary(profile) : undefined,
+            };
+        });
+
+        // 4. Member-joined entries — one per investor profile using createdAt.
+        const memberJoinedEntries = familyProfiles.map((profile: any) => ({
+            id: `member-joined-${profile._id}`,
+            type: TIMELINE_ENTRY_TYPE.MEMBER_JOINED,
+            title: `${profile.name} joined the family`,
+            date: profile.createdAt,
+            investor: buildInvestorSummary(profile),
+        }));
+
+        const timeline = [
+            ...memoryEntries,
+            ...autoMilestoneEntries,
+            ...goalWonEntries,
+            ...memberJoinedEntries,
+        ].sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+        res.status(HttpStatus.OK).send({
+            message: constants.SUCCESS,
+            data: timeline,
         });
     } catch (error) {
         next(error);
@@ -251,4 +485,4 @@ const GetSummary = async (req: express.Request, res: express.Response, next: exp
     }
 };
 
-export { RequestUploadUrl, ConfirmUpload, GetTimeline, GetGoalTimeline, GetOverview, GetSummary };
+export { RequestUploadUrl, ConfirmUpload, GetTimeline, GetGoalTimeline, GetOrderTimeline, GetOverview, GetFamilyTimeline, GetSummary };
