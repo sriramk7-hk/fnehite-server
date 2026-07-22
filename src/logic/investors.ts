@@ -5,10 +5,11 @@ import { getTotalInvestmentByInvestorIds } from "../models/investormasters/holdi
 import { getAllMandates } from "../models/transactionmasters/mandatemaster";
 import { MANDATE_STATUS } from "../enums/transaction";
 import { getAllAddresses } from "../models/investormasters/addressmaster";
-import { getInvestmentAccountReportsByMFInvestmentAccountIds } from "../models/investormasters/report";
+import { getSchemeWiseReportsByMFInvestmentAccountIds } from "../models/investormasters/report";
 import { getInvestmentAccountsByInvestorProfileIds } from "../models/investormasters/investmentaccountmaster";
 import { getAllEmails } from "../models/investormasters/emailmaster";
 import { getAllPhoneNumbers } from "../models/investormasters/phonenumbermaster";
+import { sumSchemeMetrics, weightedXirr } from "../utils/investment/aggregations";
 
 const TransformRawMandateData = (mandate: any) => {
     return {
@@ -34,11 +35,16 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
     let emails = await getAllEmails()
     let phoneNumbers = await getAllPhoneNumbers()
     let investmountAccounts = await getInvestmentAccountsByInvestorProfileIds(data.map((val: any) => val._id))
-    let investmentAccountReports = await getInvestmentAccountReportsByMFInvestmentAccountIds(investmountAccounts.map((val: any) => val._id))
+    let schemeWiseReports = await getSchemeWiseReportsByMFInvestmentAccountIds(investmountAccounts.map((val: any) => val._id))
 
     let investAccountMap = new Map()
     investmountAccounts.forEach((inv: any) => {
         investAccountMap.set(inv.investorProfileId.toString(), inv._id.toString())
+    })
+
+    let schemeWiseByAccount = new Map<string, any[]>()
+    schemeWiseReports.forEach((report: any) => {
+        schemeWiseByAccount.set(report.mfInvestmentAccountId.toString(), report.schemeWiseReturns || [])
     })
 
     let investors = data.map((val: any) => {
@@ -60,7 +66,9 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
         }
 
         let mfInvestmentAccountId = investAccountMap.get(val._id.toString())
-        let investAccountInfo = investmentAccountReports.find((inv: any) => inv.mfInvestmentAccountId.toString() === mfInvestmentAccountId)
+        let schemes = mfInvestmentAccountId ? (schemeWiseByAccount.get(mfInvestmentAccountId) || []) : []
+        let { investedAmount, currentValue, unrealizedGain, absoluteReturn } = sumSchemeMetrics(schemes)
+        let xirr = weightedXirr(schemes, (s: any) => s?.xirr, (s: any) => s?.currentValue)
 
 
         return {
@@ -92,11 +100,11 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
                 isPrimary: phoneNumber.isPrimary
             })),
             dateOfBirth: formatISODate(val.dateOfBirth),
-            investedAmount: investAccountInfo?.investaccountGains?.investedAmount || 0,
-            currentValue: investAccountInfo?.investaccountGains?.currentValue || 0,
-            change: investAccountInfo?.investaccountGains?.unrealizedGain || 0,
-            percentChange: investAccountInfo?.investaccountGains?.absoluteReturn || 0,
-            xirr: investAccountInfo?.investaccountGains?.xirr || 0,
+            investedAmount,
+            currentValue,
+            change: unrealizedGain,
+            percentChange: absoluteReturn,
+            xirr,
             banks: userBankAccounts.map((bankAccount: any) => ({
                 id: bankAccount._id,
                 primaryAccountHolderName: bankAccount.primaryAccountHolderName,

@@ -10,6 +10,9 @@ import { getFundByISIN } from "../models/mutualfundsmaster";
 import { addToHolding, updateHoldingsFolio } from "../models/investormasters/holdingsmaster";
 import { increaseGoalCurrentAmount } from "../models/investormasters/goalmaster";
 import { updatePayment } from "../models/transactionmasters/paymentsmaster";
+import redisClient from "../utils/redis";
+import constants from "../constants";
+import { logger } from "../utils/logger";
 
 export const PURCHASE_EVENTS = {
     MF_PURCHASE_CREATED: "mf_purchase.created",
@@ -65,6 +68,14 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
             await addToHolding(String(transaction.investorId), String(transaction.fundId), Number(transaction.amount), 0);
             await updateHoldingsFolio(String(fund?._id), String(transaction?.investorId), folioNumber, amount)
             await updateTransactionById(String(transaction?._id), { folioNumber });
+
+            try {
+                const investorId = String(transaction.investorId);
+                await redisClient.del(`${constants.REDIS_CACHE_KEY_HEADER.SCHEME_WISE_RETURNS}:${investorId}`);
+                await redisClient.del(`${constants.REDIS_CACHE_KEY_HEADER.INVESTMENT_ACCOUNT_WISE_RETURNS}:${investorId}`);
+            } catch (cacheErr) {
+                logger.error("Failed to invalidate returns cache after successful purchase", cacheErr);
+            }
         }
 
         if (purchaseObj?.consent?.email) {
