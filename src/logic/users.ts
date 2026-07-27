@@ -2,12 +2,13 @@ import { createInvestorProfile } from "../utils/investment/investor-profile";
 import { formatISODate } from "../utils/util";
 import { createEmailAddress } from "../utils/investment/email-addresses";
 import { createPhoneNumber } from "../utils/investment/phone-numbers";
-import { DEFAULT_ISD } from "../enums/investormasters";
+import { DEFAULT_ISD, NATURE_OF_ADDRESS } from "../enums/investormasters";
 import { createProfile } from "../models/investormasters/investorprofilemaster";
 import { createEmailMaster } from "../models/investormasters/emailmaster";
 import { createPhoneNumberMaster } from "../models/investormasters/phonenumbermaster";
 import { createAddress } from "../utils/investment/addresses";
-import { createAddressesMaster } from "../models/investormasters/addressmaster";
+import addressMasterModal, { createAddressesMaster } from "../models/investormasters/addressmaster";
+import DB from "../utils/db";
 import constants from "../constants";
 import { INVESTOR_TYPE, TAX_STATUS } from "../enums/investormasters";
 import { logger } from "../utils/logger";
@@ -47,16 +48,30 @@ async function InitializeRelatedParties(investorProfileId: string, investorProfi
 
 async function InitializeAddressMaster(investorProfileId: string, investorProfileIdDb: string, addressObj: any) {
     try {
+        const natureOfAddress = addressObj.natureOfAddress?.trim() || NATURE_OF_ADDRESS.RESIDENTIAL;
+
         let resAddress = await createAddress({
             profile: investorProfileId,
             line1: addressObj.addressLine1,
             line2: addressObj.addressLine2,
             country: addressObj.countryCode,
             postal_code: addressObj.postalCode,
-            nature: addressObj.natureOfAddress
+            nature: natureOfAddress
         })
 
         if (resAddress && resAddress.id) {
+            const profileObjectId = DB.getObjectId(investorProfileIdDb);
+            const existingCount = await addressMasterModal.countDocuments({ investorProfileId: profileObjectId });
+            const requestedPrimary = addressObj.isPrimary === true || addressObj.isPrimary === "true";
+            const isPrimary = requestedPrimary || existingCount === 0;
+
+            if (isPrimary && existingCount > 0) {
+                await addressMasterModal.updateMany(
+                    { investorProfileId: profileObjectId },
+                    { $set: { isPrimary: false } }
+                );
+            }
+
             let address = await createAddressesMaster({
                 addressMasterId: resAddress.id,
                 investorProfileId: investorProfileIdDb,
@@ -67,8 +82,9 @@ async function InitializeAddressMaster(investorProfileId: string, investorProfil
                 country: addressObj.country,
                 countryCode: addressObj.countryCode,
                 postalCode: addressObj.postalCode,
-                natureOfAddress: addressObj.natureOfAddress,
+                natureOfAddress,
                 isVerified: false,
+                isPrimary,
             });
 
             await SyncFolioDefaults(investorProfileIdDb);

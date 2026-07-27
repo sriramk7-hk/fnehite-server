@@ -51,7 +51,8 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
 
         let userBankAccounts = bankAccounts.filter((bankAccount: any) => bankAccount.investorProfileId.toString() === val._id.toString());
         let userMandates = mandates.filter((mandate: any) => mandate.investorId.toString() === val._id.toString());
-        let userAddresses = addresses.find((address: any) => address.investorProfileId.toString() === val._id.toString());
+        let allUserAddresses = addresses.filter((address: any) => address.investorProfileId.toString() === val._id.toString());
+        let userAddresses = allUserAddresses.find((address: any) => address.isPrimary) || allUserAddresses[0];
         let userEmails = emails.filter((email: any) => email.investorProfileId.toString() === val._id.toString());
         let userPhoneNumbers = phoneNumbers.filter((phoneNumber: any) => phoneNumber.investorProfileId.toString() === val._id.toString());
 
@@ -82,8 +83,10 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
                 city: userAddresses.city,
                 state: userAddresses.state,
                 country: userAddresses.country,
+                countryCode: userAddresses.countryCode,
                 postalCode: userAddresses.postalCode,
                 natureOfAddress: userAddresses.natureOfAddress,
+                isPrimary: userAddresses.isPrimary,
             } : null,
             isMember: val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS,
             emails: userEmails.map((email: any) => ({

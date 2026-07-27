@@ -8,7 +8,7 @@ import constants from "../constants";
 import profileConstants from "../constants/profile";
 import * as AuthType from "../types/auth"
 import { isMinor } from "../utils/util";
-import { InitializeInvestorProfileMinorMember, InitializeInvestorProfile } from "../logic/users";
+import { InitializeInvestorProfileMinorMember, InitializeInvestorProfile, InitializeAddressMaster } from "../logic/users";
 import { getProfileByUserId, getProfileById, updateProfileById } from "../models/investormasters/investorprofilemaster";
 
 import { updateInvestorProfile } from "../utils/investment/investor-profile";
@@ -17,6 +17,9 @@ import { createMedia, updateMediaStatus } from "../models/media";
 import { MEDIA_STATUS } from "../enums/status";
 import { nanoid } from "nanoid";
 import { updateUserById } from "../models/users";
+import { InitializeBankAccountMaster, InitializeMfInvestmentAccountIfNotPresent } from "../logic/bank-accounts";
+import { triggerPreVerificationAsync } from "../logic/preverification";
+import { logger } from "../utils/logger";
 
 const CreateMember = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const b = req.body
@@ -25,6 +28,53 @@ const CreateMember = async (req: express.Request, res: express.Response, next: e
     let member = await createMember({ userName: `${b.firstName} ${b.lastName}`, parentId })
     if (!isMinor(b.birthday)) {
         await InitializeInvestorProfile({ ...b, _id: member._id }, true);
+
+        const investorProfile = await getProfileByUserId(String(member._id));
+
+        if (investorProfile?.investorProfileId) {
+            try {
+                await InitializeMfInvestmentAccountIfNotPresent(
+                    investorProfile.investorProfileId,
+                    String(investorProfile._id)
+                );
+            } catch (err: any) {
+                logger.error("CreateMember: mf investment account setup failed", err?.response?.data ?? err?.message ?? err);
+            }
+        }
+
+        if (b.address && investorProfile?.investorProfileId) {
+            try {
+                await InitializeAddressMaster(
+                    investorProfile.investorProfileId,
+                    String(investorProfile._id),
+                    { ...b.address, isPrimary: true }
+                );
+            } catch (err: any) {
+                logger.error("CreateMember: address setup failed", err?.response?.data ?? err?.message ?? err);
+            }
+        }
+
+        if (b.bank) {
+            try {
+                if (investorProfile?.investorProfileId) {
+                    await InitializeBankAccountMaster(investorProfile.investorProfileId, String(investorProfile._id), b.bank);
+
+                    triggerPreVerificationAsync({
+                        investorProfileId: String(investorProfile._id),
+                        pan: b.pan,
+                        name: `${b.firstName} ${b.lastName}`,
+                        dob: b.birthday,
+                        ifsc: b.bank.ifscCode,
+                        accountNumber: b.bank.accountNumber,
+                        isPanVerification: true,
+                        isBankVerification: true,
+                    });
+                }
+            } catch (err: any) {
+                logger.error("CreateMember: bank/verification setup failed", err?.response?.data ?? err?.message ?? err);
+            }
+        }
+
         return res.status(HttpStatus.OK).send({ message: constants.SUCCESS });
     }
 
@@ -36,6 +86,31 @@ const CreateMember = async (req: express.Request, res: express.Response, next: e
         guardianBirthday: gaurdian ? gaurdian.dateOfBirth : undefined,
         guardianPan: gaurdian ? gaurdian.pan : undefined
     }, b.nominee);
+
+    const minorProfile = await getProfileByUserId(String(member._id));
+
+    if (minorProfile?.investorProfileId) {
+        try {
+            await InitializeMfInvestmentAccountIfNotPresent(
+                minorProfile.investorProfileId,
+                String(minorProfile._id)
+            );
+        } catch (err: any) {
+            logger.error("CreateMember (minor): mf investment account setup failed", err?.response?.data ?? err?.message ?? err);
+        }
+    }
+
+    if (b.address && minorProfile?.investorProfileId) {
+        try {
+            await InitializeAddressMaster(
+                minorProfile.investorProfileId,
+                String(minorProfile._id),
+                { ...b.address, isPrimary: true }
+            );
+        } catch (err: any) {
+            logger.error("CreateMember (minor): address setup failed", err?.response?.data ?? err?.message ?? err);
+        }
+    }
 
     // TO-DO: When Login Functionality is implemented
     // let profile = await createProfile(profileConstants.MEMBER)

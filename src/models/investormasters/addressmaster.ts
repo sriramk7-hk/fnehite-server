@@ -17,6 +17,7 @@ const AddressMasterSchema = new mongoose.Schema({
     postalCode: { type: String, required: true },
     natureOfAddress: { type: String, required: false, enum: Object.values(NATURE_OF_ADDRESS) },
     isVerified: { type: Boolean, required: false, default: false },
+    isPrimary: { type: Boolean, required: false, default: false },
 }, { timestamps: true })
 
 const addressMasterModal = mongoose.model('address', AddressMasterSchema);
@@ -33,7 +34,8 @@ export const CreateAddressValidateSchema = z.object({
         country: z.string().min(2, 'Please provide a valid country.'),
         countryCode: z.string().min(2, 'Please provide a valid country code.'),
         postalCode: z.string().min(2, 'Please provide a valid postal code.'),
-        natureOfAddress: z.string().optional()
+        natureOfAddress: z.string().optional(),
+        isPrimary: z.boolean().optional()
     })
   }),
   query: z.object({}).optional(),

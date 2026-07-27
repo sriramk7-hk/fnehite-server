@@ -27,12 +27,13 @@ export async function SyncFolioDefaults(investorProfileIdDb: string) {
         let [email, phone, address, bank] = await Promise.all([
             emailMasterModal.findOne({ investorProfileId: investorProfileId, isPrimary: true }),
             phoneNumberMasterModal.findOne({ investorProfileId: investorProfileId, isPrimary: true }),
-            addressMasterModal.findOne({ investorProfileId: investorProfileId }).sort({ createdAt: -1 }),
+            addressMasterModal.findOne({ investorProfileId: investorProfileId, isPrimary: true }),
             bankAccountMasterModal.findOne({ investorProfileId: investorProfileId, isPrimary: true })
         ]);
 
         if (!email) email = await emailMasterModal.findOne({ investorProfileId: investorProfileId }).sort({ createdAt: -1 });
         if (!phone) phone = await phoneNumberMasterModal.findOne({ investorProfileId: investorProfileId }).sort({ createdAt: -1 });
+        if (!address) address = await addressMasterModal.findOne({ investorProfileId: investorProfileId }).sort({ createdAt: -1 });
         if (!bank) bank = await bankAccountMasterModal.findOne({ investorProfileId: investorProfileId }).sort({ createdAt: -1 });
 
         const updates: Record<string, any> = {};

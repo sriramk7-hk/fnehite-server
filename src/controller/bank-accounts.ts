@@ -4,7 +4,7 @@ import { AppError } from "../utils/error-handler";
 import constants from "../constants";
 import express from "express"
 import { InitializeBankAccountMaster } from "../logic/bank-accounts"
-import { getInvestorProfiles, getProfileById } from "../models/investormasters/investorprofilemaster";
+import InvestorProfileModal, { getInvestorProfiles, getProfileById } from "../models/investormasters/investorprofilemaster";
 import bankAccountMasterModal, { getBankAccountById } from "../models/investormasters/bankaccountmaster";
 import { SyncFolioDefaults } from "../logic/investor-logic";
 import DB from "../utils/db";
@@ -52,9 +52,15 @@ const SetPrimaryBankAccount = async (req: express.Request, res: express.Response
         );
 
         // 2. Set this bank as primary
-        await bankAccountMasterModal.findByIdAndUpdate(bankId, { $set: { isPrimary: true } });
+        const newPrimary = await bankAccountMasterModal.findByIdAndUpdate(bankId, { $set: { isPrimary: true } }, { new: true });
 
-        // 3. Sync folio defaults
+        // 3. Mirror the new primary's verification status onto the profile flag used by completion
+        await InvestorProfileModal.findOneAndUpdate(
+            { _id: DB.getObjectId(investorProfileId) },
+            { isBankAccountVerified: !!newPrimary?.isVerified }
+        );
+
+        // 4. Sync folio defaults
         await SyncFolioDefaults(investorProfileId);
 
         res.status(HttpStatus.OK).send({ message: constants.SUCCESS });

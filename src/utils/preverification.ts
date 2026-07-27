@@ -124,20 +124,25 @@ function parsePreVerificationResponse(resp: any) {
 async function updateLocalVerificationFlags(investorProfileId: string, parsed: any) {
     const idObj = DB.getObjectId(investorProfileId);
     // update PAN on investor profile if detected
-    if (parsed.pan.isVerified) {
+    if (parsed?.pan && typeof parsed.pan.isVerified === 'boolean') {
         try {
-            await InvestorProfileModal.findOneAndUpdate({ _id: idObj }, { isPANVerified: true }, { new: true });
+            await InvestorProfileModal.findOneAndUpdate({ _id: idObj }, { isPANVerified: parsed.pan.isVerified }, { new: true });
         } catch (e) {
             // ignore update error, but log maybe
         }
     }
 
     // update bank account(s) if verified
-    if (parsed.verifiedAccount && parsed.verifiedAccount.isVerified) {
+    if (parsed?.verifiedAccount && parsed.verifiedAccount.accountNumber) {
         try {
             const bank = await BankAccountMasterModal.findOne({ investorProfileId: idObj, accountNumber: parsed.verifiedAccount.accountNumber });
             if (bank) {
-                await BankAccountMasterModal.findOneAndUpdate({ _id: bank._id }, { isVerified: true }, { new: true });
+                await BankAccountMasterModal.findOneAndUpdate({ _id: bank._id }, { isVerified: !!parsed.verifiedAccount.isVerified }, { new: true });
+
+                // If this is the primary bank, mirror status onto InvestorProfile.isBankAccountVerified
+                if (bank.isPrimary) {
+                    await InvestorProfileModal.findOneAndUpdate({ _id: idObj }, { isBankAccountVerified: !!parsed.verifiedAccount.isVerified }, { new: true });
+                }
             }
         } catch (e) {
             // ignore

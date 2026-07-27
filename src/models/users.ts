@@ -68,7 +68,24 @@ export const CreateUserValidateSchema = z.object({
         riskTolerance: z.string().min(2, 'Please provide a valid risk tolerance.'),
         pan: z.string().min(10, 'Please provide a valid PAN number.'),
         aadhaarLastFour: z.string().length(4, 'Please provide the last four digits of your Aadhaar number.'),
-        password: PASSWORD_VALIDATION
+        password: PASSWORD_VALIDATION,
+        bank: z.object({
+            primaryAccountHolderName: z.string().min(2, 'Please provide a valid account holder name.'),
+            accountNumber: z.string().min(2, 'Please provide a valid account number.'),
+            ifscCode: z.string().min(2, 'Please provide a valid IFSC code.'),
+            bankName: z.string().optional(),
+            branchName: z.string().optional(),
+        }),
+        address: z.object({
+            addressLine1: z.string().min(2, 'Please provide a valid address line 1.'),
+            addressLine2: z.string().optional(),
+            city: z.string().min(2, 'Please provide a valid city.'),
+            state: z.string().min(2, 'Please provide a valid state.'),
+            country: z.string().min(2, 'Please provide a valid country.'),
+            countryCode: z.string().min(2, 'Please provide a valid country code.'),
+            postalCode: z.string().min(2, 'Please provide a valid postal code.'),
+            natureOfAddress: z.string().optional(),
+        })
     }),
     query: z.object({}).optional(),
     params: z.object({}).optional(),

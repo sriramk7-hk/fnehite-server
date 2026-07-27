@@ -7,8 +7,12 @@ import { AppError } from "../utils/error-handler";
 import constants from "../constants";
 import profileConstants from "../constants/profile";
 import * as AuthType from "../types/auth";
-import { InitializeInvestorProfile } from "../logic/users";
-import { SyncFolioDefaults } from "../logic/investor-logic";
+import { InitializeInvestorProfile, InitializeAddressMaster } from "../logic/users";
+import { InitializeBankAccountMaster, InitializeMfInvestmentAccountIfNotPresent } from "../logic/bank-accounts";
+import { getProfileByUserId } from "../models/investormasters/investorprofilemaster";
+import { triggerPreVerificationAsync } from "../logic/preverification";
+import { logger } from "../utils/logger";
+
 const CreateUser = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const b = req.body
 
@@ -17,19 +21,65 @@ const CreateUser = async (req: express.Request, res: express.Response, next: exp
         next(new AppError("User Already Exists!", HttpStatus.BAD_REQUEST));
         return;
     }
-    
+
     let user = await createUser({ userName: `${b.firstName} ${b.lastName}`, email: b.email })
     let profile = await createProfile(profileConstants.ADMIN_PROFILE)
 
     await InitializeInvestorProfile({ ...b, _id: user._id });
     await createAuthorisation({ userId: b.email, password: b.password, userInfo: user._id, userType: constants.RELATIONAL_DB_NAMES.USERS, profileId: profile._id })
-    
+
+    const investorProfile = await getProfileByUserId(String(user._id));
+
+    if (investorProfile?.investorProfileId) {
+        try {
+            await InitializeMfInvestmentAccountIfNotPresent(
+                investorProfile.investorProfileId,
+                String(investorProfile._id)
+            );
+        } catch (err: any) {
+            logger.error("CreateUser: mf investment account setup failed", err?.response?.data ?? err?.message ?? err);
+        }
+    }
+
+    if (b.address && investorProfile?.investorProfileId) {
+        try {
+            await InitializeAddressMaster(
+                investorProfile.investorProfileId,
+                String(investorProfile._id),
+                { ...b.address, isPrimary: true }
+            );
+        } catch (err: any) {
+            logger.error("CreateUser: address setup failed", err?.response?.data ?? err?.message ?? err);
+        }
+    }
+
+    if (b.bank) {
+        try {
+            if (investorProfile?.investorProfileId) {
+                await InitializeBankAccountMaster(investorProfile.investorProfileId, String(investorProfile._id), b.bank);
+
+                triggerPreVerificationAsync({
+                    investorProfileId: String(investorProfile._id),
+                    pan: b.pan,
+                    name: `${b.firstName} ${b.lastName}`,
+                    dob: b.birthday,
+                    ifsc: b.bank.ifscCode,
+                    accountNumber: b.bank.accountNumber,
+                    isPanVerification: true,
+                    isBankVerification: true,
+                });
+            }
+        } catch (err: any) {
+            logger.error("CreateUser: bank/verification setup failed", err?.response?.data ?? err?.message ?? err);
+        }
+    }
+
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS })
 }
 
 const GetAllUsers = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     let users = await getAllUsers()
-    
+
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, users })
 }
 

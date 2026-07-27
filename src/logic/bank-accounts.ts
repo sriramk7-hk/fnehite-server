@@ -1,4 +1,5 @@
 import bankAccountMasterModal, { createBankAccountMaster } from "../models/investormasters/bankaccountmaster"
+import InvestorProfileModal from "../models/investormasters/investorprofilemaster";
 import DB from "../utils/db";
 import { createBankAccount } from "../utils/investment/bank-accounts"
 import { TYPE_OF_BANK_ACCOUNT } from "../enums/investormasters";
@@ -48,8 +49,9 @@ async function InitializeBankAccountMaster(investorProfileId: string, investorPr
         })
 
         if (resBankAccount && resBankAccount.id) {
+            const profileObjectId = DB.getObjectId(investorProfileIdDb);
             // Check if any other banks exist. If not, this is the primary bank.
-            const existingBanks = await bankAccountMasterModal.find({ investorProfileId: DB.getObjectId(investorProfileIdDb) });
+            const existingBanks = await bankAccountMasterModal.find({ investorProfileId: profileObjectId });
             const isPrimary = existingBanks.length === 0;
 
             investorObj = await createBankAccountMaster({
@@ -62,8 +64,18 @@ async function InitializeBankAccountMaster(investorProfileId: string, investorPr
                 bankName: bankAccountObj.bankName,
                 branchName: bankAccountObj.branchName,
                 typeOfAccount: TYPE_OF_BANK_ACCOUNT.SAVINGS,
-                isPrimary: isPrimary
+                isPrimary: isPrimary,
+                isVerified: false,
             });
+
+            // A newly added bank starts unverified. If it's primary, mirror onto profile-level flag.
+            if (isPrimary) {
+                await InvestorProfileModal.findOneAndUpdate(
+                    { _id: profileObjectId },
+                    { isBankAccountVerified: false },
+                    { new: true }
+                );
+            }
         }
 
         await InitializeMfInvestmentAccountIfNotPresent(investorProfileId, investorProfileIdDb);
@@ -77,4 +89,4 @@ async function InitializeBankAccountMaster(investorProfileId: string, investorPr
     }
 }
 
-export { InitializeBankAccountMaster }
+export { InitializeBankAccountMaster, InitializeMfInvestmentAccountIfNotPresent }

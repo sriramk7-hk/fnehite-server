@@ -2,7 +2,7 @@ import { createClient, RedisClientType } from 'redis';
 import { logger } from './logger';
 
 const redisClient: RedisClientType = createClient({
-    url: process.env.REDIS_URL || 'redis://172.27.117.138:6379'
+    url: process.env.REDIS_URL || 'redis://127.0.0.1:6379'
 });
 
 redisClient.on('error', (err) => logger.error("Redis Client Error", err));

@@ -76,6 +76,16 @@ export const CreateMemberValidateSchema = z.object({
             pan: z.string().min(0, 'Please provide a valid PAN number.').optional(),
             guardianName: z.string().min(0, 'Please provide a valid guardian name.').optional(),
             guardianPan: z.string().min(0, 'Please provide a valid guardian PAN number.').optional(),
+        }).optional(),
+        address: z.object({
+            addressLine1: z.string().min(2, 'Please provide a valid address line 1.'),
+            addressLine2: z.string().optional(),
+            city: z.string().min(2, 'Please provide a valid city.'),
+            state: z.string().min(2, 'Please provide a valid state.'),
+            country: z.string().min(2, 'Please provide a valid country.'),
+            countryCode: z.string().min(2, 'Please provide a valid country code.'),
+            postalCode: z.string().min(2, 'Please provide a valid postal code.'),
+            natureOfAddress: z.string().optional(),
         }).optional()
     }),
     query: z.object({}).optional(),
