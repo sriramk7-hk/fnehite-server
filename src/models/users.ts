@@ -69,6 +69,8 @@ export const CreateUserValidateSchema = z.object({
         pan: z.string().min(10, 'Please provide a valid PAN number.'),
         aadhaarLastFour: z.string().length(4, 'Please provide the last four digits of your Aadhaar number.'),
         password: PASSWORD_VALIDATION,
+        emailVerificationToken: z.string().min(1, 'Please verify your email address.'),
+        mobileVerificationToken: z.string().min(1, 'Please verify your mobile number.'),
         bank: z.object({
             primaryAccountHolderName: z.string().min(2, 'Please provide a valid account holder name.'),
             accountNumber: z.string().min(2, 'Please provide a valid account number.'),

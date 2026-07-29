@@ -16,6 +16,7 @@ import goals from "./goals"
 import memory from "./memory"
 import contacts from "./contacts"
 import cart from "./cart"
+import otp from "./otp"
 
 
 const WITH_TOKEN = (JWTpassportInstance: passport.PassportStatic): express.Router => {
@@ -41,6 +42,7 @@ const WITH_OUT_TOKEN = (): express.Router => {
     const router = express.Router()
     authorisation.WITHOUT_TOEKN(router)
     masterData.WITHOUT_TOKEN(router)
+    otp.WITHOUT_TOKEN(router)
     return router;
 }
 

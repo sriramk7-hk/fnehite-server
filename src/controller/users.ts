@@ -12,9 +12,19 @@ import { InitializeBankAccountMaster, InitializeMfInvestmentAccountIfNotPresent 
 import { getProfileByUserId } from "../models/investormasters/investorprofilemaster";
 import { triggerPreVerificationAsync } from "../logic/preverification";
 import { logger } from "../utils/logger";
+import { VerifyContactVerificationToken } from "../utils/token-generation";
 
 const CreateUser = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const b = req.body
+
+    if (!VerifyContactVerificationToken(b.emailVerificationToken, { target: 'email', value: b.email })) {
+        next(new AppError("Email is not verified. Please verify your email and try again.", HttpStatus.BAD_REQUEST));
+        return;
+    }
+    if (!VerifyContactVerificationToken(b.mobileVerificationToken, { target: 'phone', value: b.mobileNumber })) {
+        next(new AppError("Mobile number is not verified. Please verify your mobile and try again.", HttpStatus.BAD_REQUEST));
+        return;
+    }
 
     let existingUser = await getUserByEmail(b.email)
     if (existingUser) {

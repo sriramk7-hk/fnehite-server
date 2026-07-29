@@ -20,10 +20,20 @@ import { updateUserById } from "../models/users";
 import { InitializeBankAccountMaster, InitializeMfInvestmentAccountIfNotPresent } from "../logic/bank-accounts";
 import { triggerPreVerificationAsync } from "../logic/preverification";
 import { logger } from "../utils/logger";
+import { VerifyContactVerificationToken } from "../utils/token-generation";
 
 const CreateMember = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const b = req.body
     let { userInfoId: parentId } = req.user as AuthType.UserType;
+
+    if (!VerifyContactVerificationToken(b.emailVerificationToken, { target: 'email', value: b.email })) {
+        next(new AppError("Email is not verified. Please verify the email and try again.", HttpStatus.BAD_REQUEST));
+        return;
+    }
+    if (!VerifyContactVerificationToken(b.mobileVerificationToken, { target: 'phone', value: b.mobileNumber })) {
+        next(new AppError("Mobile number is not verified. Please verify the mobile and try again.", HttpStatus.BAD_REQUEST));
+        return;
+    }
 
     let member = await createMember({ userName: `${b.firstName} ${b.lastName}`, parentId })
     if (!isMinor(b.birthday)) {
