@@ -52,6 +52,9 @@ export const TransformRawHoldings = async (rawHoldings: any, investorId: string)
             lastUpdated: holding.lastUpdatedDate || null,
             isLinkedToGoal: isinGoalMap.has(isin),
             goalName: isinGoalMap.get(isin) || '',
+            folioNumber: holding.folios?.[0]?.folioNumber || '',
+            totalUnits: holding.totalUnits || 0,
+            averageNav: holding.averageNav || 0,
         }
     })
 

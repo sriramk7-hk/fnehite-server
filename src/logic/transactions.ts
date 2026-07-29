@@ -8,9 +8,11 @@ export const TransformRawTransactions = (rawTransactions: any) => {
     return rawTransactions.map((transaction: any) => {
 
         return {
-            fund: transaction.fundId.schemeName || '',
+            fund: transaction.fundId?.schemeName || '',
             amcLogo: transaction?.fundId?.amcId?.image || '',
             amount: parseFloat(transaction.amount) || 0,
+            units: parseFloat(transaction.units) || 0,
+            nav: parseFloat(transaction.nav) || 0,
             orderType: transaction?.orderId?.orderType || '',
             date: transaction.placedAt || null,
             status: transaction.status || '',
@@ -18,5 +20,5 @@ export const TransformRawTransactions = (rawTransactions: any) => {
             paymentMethod: transaction?.paymentId?.paymentMethod || ''
         }
     })
-    
+
 }

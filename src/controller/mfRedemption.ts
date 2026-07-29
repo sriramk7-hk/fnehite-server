@@ -15,10 +15,11 @@ import { getOnePhoneNumberMasterByInvestorProfileId } from "../models/investorma
 import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailmaster";
 import fintechPrimitives from "../constants/fintech-primitives";
 import { allocateRedemptionAcrossFolios } from "../models/investormasters/holdingsmaster";
+import { getBankAccountById } from "../models/investormasters/bankaccountmaster";
 
 const CreateRedemption = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { investorId, isin, amount, units } = req.body;
+        const { investorId, isin, amount, units, bankAccountId } = req.body;
 
 
         const ip_address = req.headers.client_ip
@@ -34,6 +35,14 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
         if (!investor) return next(new AppError('Investor profile not found', HttpStatus.NOT_FOUND));
         if (!fund) return next(new AppError('Fund not found', HttpStatus.NOT_FOUND));
 
+        // Validate bankAccountId belongs to this investor if provided
+        if (bankAccountId) {
+            const bankAccount = await getBankAccountById(bankAccountId);
+            if (!bankAccount || String(bankAccount.investorProfileId) !== String(investor._id)) {
+                return next(new AppError('Invalid bank account for this investor', HttpStatus.FORBIDDEN));
+            }
+        }
+
         let folios = await allocateRedemptionAcrossFolios(String(investor._id), String(fund._id), amount)
 
 
@@ -44,7 +53,8 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
             status: ORDER_STATUS.UNDER_REVIEW,
             redemptionDetails: {
                 requestedUnits: units,
-                requestedAmount: amount
+                requestedAmount: amount,
+                bankAccountId: bankAccountId || null,
             },
             items: [{ fundId: fund._id, amountToRedeem: amount || 0, unitsToRedeem: units || undefined }]
         };

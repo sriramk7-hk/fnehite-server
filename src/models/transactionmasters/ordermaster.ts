@@ -42,6 +42,7 @@ const OrderSchema = new mongoose.Schema({
     redemptionDetails: {
         requestedUnits: { type: mongoose.Schema.Types.Decimal128 },
         requestedAmount: { type: mongoose.Schema.Types.Decimal128 },
+        bankAccountId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.BANK_ACCOUNTS },
     },
     items: [{
         fundId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS },

@@ -62,8 +62,10 @@ export const getTransactionByMfRedemptionReferenceId = async (refId: string) => 
   return await TransactionModel.findOne({ mfRedemptionReferenceId: refId });
 }
 
-export const getTransactionsByInvestorId = async (id: string) => {
-  const transactions = await TransactionModel.find({ investorId: DB.getObjectId(id) }).populate([
+export const getTransactionsByInvestorId = async (id: string, fundId?: string) => {
+  const query: any = { investorId: DB.getObjectId(id) };
+  if (fundId) query.fundId = DB.getObjectId(fundId);
+  const transactions = await TransactionModel.find(query).populate([
     {
       path: 'fundId',
       populate: {
