@@ -92,6 +92,7 @@ const EMPLOYMENT_STATUS = {
 } as const;
 
 const RELATIONSHIP = {
+    FATHER: "father",
     MOTHER: "mother",
     COURT_APPOINTED_LEGAL_GUARDIAN: "court_appointed_legal_guardian",
     AUNT: "aunt",

@@ -12,7 +12,13 @@ const InvestmentAccountMasterSchema = new mongoose.Schema({
     communicationAddress: { type: String, required: false },
     communicationEmail: { type: String, required: false },
     communicationPhone: { type: String, required: false },
-    payoutBankAccount: { type: String, required: false }
+    payoutBankAccount: { type: String, required: false },
+    nominee1RelatedPartyId: { type: String, required: false },
+    nominee1AllocationPercentage: { type: Number, required: false },
+    nominee2RelatedPartyId: { type: String, required: false },
+    nominee2AllocationPercentage: { type: Number, required: false },
+    nominee3RelatedPartyId: { type: String, required: false },
+    nominee3AllocationPercentage: { type: Number, required: false }
   },
 }, { timestamps: true })
 

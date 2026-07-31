@@ -51,6 +51,8 @@ const ENDPOINTS = {
 	RETRY_MF_PURCHASE: (id: string) => `/${ENDPOINT_VERSION}/mf_purchases/${id}/retry`,
 	CREATE_PATCH_BATCH_MF_ORDER: `${ENDPOINT_VERSION}/mf_purchases/batch`,
 	CREATE_PATCH_RELATED_PARTIES: `${ENDPOINT_VERSION}/related_parties`,
+	GET_RELATED_PARTY_BY_ID: (id: string) => `/${ENDPOINT_VERSION}/related_parties/${id}`,
+	LIST_RELATED_PARTIES: `/${ENDPOINT_VERSION}/related_parties`,
 	CREATE_PATCH_REDEMPTION_ORDER: `/${ENDPOINT_VERSION}/mf_redemptions`,
 
 	CREATE_PATCH_PURCHASE_PLAN_SIP: `/${ENDPOINT_VERSION}/mf_purchase_plans`,

@@ -1,9 +1,11 @@
 import express from "express"
 import { GetAllUsers, GetUserInfoById, GetUserInfoByToken } from "../controller/users"
 import { CreateMember, GetMemberById, GetMembersByParentId, GetMembersByParentIdToken, UpdateMember, RequestPhotoUpload, ConfirmPhotoUpload } from "../controller/members"
+import { CreateNominee, UpdateNominee, GetNomineesByMember, DeactivateNominee } from "../controller/nominees"
 import { CatchAsync } from "../utils/error-handler"
 import Validate from "../middleware/zod-validate"
 import { CreateMemberValidateSchema } from "../models/members"
+import { CreateNomineeValidateSchema, UpdateNomineeValidateSchema } from "../models/investormasters/relatedparties"
 
 export default (router: express.Router) => {
     router.get("/get/all/users", CatchAsync(GetAllUsers))
@@ -24,4 +26,10 @@ export default (router: express.Router) => {
     // Profile Photo
     router.post("/members/request-photo-upload", CatchAsync(RequestPhotoUpload))
     router.post("/members/confirm-photo-upload", CatchAsync(ConfirmPhotoUpload))
+
+    // Nominees
+    router.post("/create/nominee", Validate(CreateNomineeValidateSchema), CatchAsync(CreateNominee))
+    router.patch("/update/nominee/:id", Validate(UpdateNomineeValidateSchema), CatchAsync(UpdateNominee))
+    router.get("/get/nominees/:memberId", CatchAsync(GetNomineesByMember))
+    router.patch("/deactivate/nominee/:id", CatchAsync(DeactivateNominee))
 }
