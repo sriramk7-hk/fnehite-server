@@ -7,7 +7,8 @@ import { createOrder, getOrderById, updateOrderById } from "../models/transactio
 import { createTransaction, updateTransactionById, getTransactionByOrderId } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
-import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE } from "../enums/transaction";
+import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, CONSENT_TYPE } from "../enums/transaction";
+import { assertConsentValid } from "../logic/transaction-consent";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { removeFromHolding } from "../models/investormasters/holdingsmaster";
 import { AppError } from "../utils/error-handler";
@@ -120,13 +121,21 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
 
 const CompleteRedemption = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { orderId } = req.body;
+        const { orderId, consentId } = req.body;
         if (!orderId) return next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST));
 
         const tx = await getTransactionByOrderId(String(orderId));
 
         if (!tx) {
             return next(new AppError('Transaction not found for the given orderId', HttpStatus.BAD_REQUEST));
+        }
+
+        try {
+            await assertConsentValid(consentId, { transactionType: CONSENT_TYPE.REDEMPTION, orderId: String(orderId) });
+        } catch (consentErr: any) {
+            await updateOrderById(String(orderId), { status: ORDER_STATUS.FAILED, errorCode: 'consent_not_verified' });
+            await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.FAILED });
+            return next(consentErr);
         }
 
         try {

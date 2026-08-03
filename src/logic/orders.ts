@@ -301,6 +301,8 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                     let existing = bundlesMap.get(order.uniqueBundleOrderId);
                     existing.amount += parseFloat(String(order.totalAmount || 0));
                     existing.orders.push(fundData);
+                    // A bundle is considered "consent updated" only if all its constituent orders are.
+                    if (!order.isConsentUpdated) existing.isConsentUpdated = false;
                 } else {
                     bundlesMap.set(order.uniqueBundleOrderId, {
                         isBundleOrder: true,
@@ -311,6 +313,8 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                         fundId: order.bundleId?._id || order.bundleId,
                         amount: parseFloat(String(order.totalAmount || 0)),
                         statusText: ORDER_STATUS_TEXT[order.status] || order.status,
+                        orderStatus: order.status,
+                        isConsentUpdated: !!order.isConsentUpdated,
                         isPending: order.status === ORDER_STATUS.PENDING,
                         isFailed: order.status === ORDER_STATUS.FAILED,
                         isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,
@@ -333,6 +337,8 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                     amount: parseFloat(String(item?.amount || order.totalAmount)),
                     statusText: ORDER_STATUS_TEXT[order.status] || order.status,
                     status: order.status,
+                    orderStatus: order.status,
+                    isConsentUpdated: !!order.isConsentUpdated,
                     isPending: order.status === ORDER_STATUS.PENDING,
                     isFailed: order.status === ORDER_STATUS.FAILED,
                     isPaymentCompleted: transactionForOrder?.paymentId?.status === PAYMENT_STATUS.SUCCESS,

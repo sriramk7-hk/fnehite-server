@@ -29,7 +29,8 @@ const RELATIONAL_DB_NAMES = {
     INVESTMENT_ACCOUNT: "investmentaccount",
     MEDIA: "media",
     MEMORIES: "memories",
-    RELATED_PARTIES: "relatedparties"
+    RELATED_PARTIES: "relatedparties",
+    CONSENT_RECORDS: "consentrecords"
 }
 
 const ERROR_TYPES = {

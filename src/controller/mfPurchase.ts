@@ -9,7 +9,8 @@ import { getFundByISIN, getFundByBundleId } from "../models/mutualfundsmaster";
 import { BUNDLE_ORDER_ID_PREFIX } from "../constants/funds";
 import { isBatchedOrderId } from "../constants/cart";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
-import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_STATUS } from "../enums/transaction";
+import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_STATUS, CONSENT_TYPE } from "../enums/transaction";
+import { assertConsentValid } from "../logic/transaction-consent";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { AppError } from "../utils/error-handler";
 import constants from "../constants";
@@ -131,7 +132,7 @@ const GetOrderReviewStatus = async (req: express.Request, res: express.Response,
 
 const OrderConsentUpdation = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { orderId } = req.body;
+        const { orderId, consentId } = req.body;
 
         if (!orderId) {
             next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST));
@@ -148,6 +149,14 @@ const OrderConsentUpdation = async (req: express.Request, res: express.Response,
             let isConsentUpdated = orders.every(order => order.isConsentUpdated);
             if (isConsentUpdated) {
                 return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+            }
+
+            try {
+                await assertConsentValid(consentId, { transactionType: CONSENT_TYPE.PURCHASE });
+            } catch (consentErr: any) {
+                const orderIds = orders.map((o: any) => String(o._id));
+                await updateOrdersByIds(orderIds, { status: ORDER_STATUS.FAILED, errorCode: 'consent_not_verified' });
+                return next(consentErr);
             }
 
             // Group by investorId (all orders in a bundle have the same investor)
@@ -211,6 +220,13 @@ const OrderConsentUpdation = async (req: express.Request, res: express.Response,
 
         if (order.isConsentUpdated) {
             return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+        }
+
+        try {
+            await assertConsentValid(consentId, { transactionType: CONSENT_TYPE.PURCHASE, orderId: String(orderId) });
+        } catch (consentErr: any) {
+            await updateOrderById(String(orderId), { status: ORDER_STATUS.FAILED, errorCode: 'consent_not_verified' });
+            return next(consentErr);
         }
 
         let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(String(order.investorId));

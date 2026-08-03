@@ -7,7 +7,8 @@ import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { createBatchPurchasePlanSIP, updatePurchasePlanSIP, cancelPurchasePlanSIP } from "../utils/purchases/mfpurchases";
 import { createOrder, updateOrderById, getSIPPlanOrdersForInvestor, getSIPOrdersForPlans, getOrderById } from "../models/transactionmasters/ordermaster";
-import { ORDER_TYPE, PAYMENT_METHODS, TRANSACTION_PLAN_STATUS, SIP_CANCELLATION_CODE } from "../enums/transaction";
+import { ORDER_TYPE, PAYMENT_METHODS, TRANSACTION_PLAN_STATUS, SIP_CANCELLATION_CODE, CONSENT_TYPE } from "../enums/transaction";
+import { assertConsentValid } from "../logic/transaction-consent";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import constants from "../constants";
 import { getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
@@ -72,7 +73,7 @@ const CreateBatchSIP = async (req: express.Request, res: express.Response, next:
 
 const PurchasePlanConsentUpdation = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { orderId } = req.body;
+        const { orderId, consentId } = req.body;
 
         if (!orderId) {
             next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST));
@@ -87,6 +88,28 @@ const PurchasePlanConsentUpdation = async (req: express.Request, res: express.Re
 
         if (order.isConsentUpdated) {
             return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
+        }
+
+        try {
+            await assertConsentValid(consentId, { transactionType: CONSENT_TYPE.SIP, orderId: String(orderId) });
+        } catch (consentErr: any) {
+            await updateOrderById(String(orderId), {
+                transactionPlanStatus: TRANSACTION_PLAN_STATUS.CANCELLED,
+                'sipDetails.isActive': false,
+                errorCode: 'consent_not_verified',
+            });
+            if (order.mfPurchasePlanReferenceId) {
+                try {
+                    await cancelPurchasePlanSIP({
+                        id: order.mfPurchasePlanReferenceId,
+                        cancellation_code: SIP_CANCELLATION_CODE.CUSTOM_REASON,
+                        cancellation_reason: 'consent_not_verified',
+                    });
+                } catch (e: any) {
+                    logger.error('Failed to cancel FP purchase plan after consent failure', e);
+                }
+            }
+            return next(consentErr);
         }
 
         let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(String(order.investorId));

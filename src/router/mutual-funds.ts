@@ -7,6 +7,12 @@ import {
 } from "../controller/mfPurchase"
 import { CreateSIP, GetSIPForInvestors, CreateBatchSIP, PurchasePlanConsentUpdation, CancelSIP } from "../controller/mfPurchasePlan"
 import { CreateRedemption, CompleteRedemption } from "../controller/mfRedemption"
+import {
+    InitiateTransactionConsent,
+    VerifyTransactionConsent,
+    GetTransactionConsentStatus,
+    AttachOrderToConsent,
+} from "../controller/transactionConsent"
 import { cacheMiddleware } from "../middleware/redis"
 import constants from "../constants"
 import { CheckInvestorReadiness } from "../middleware/folio-defaults"
@@ -41,6 +47,12 @@ const WITH_TOKEN = (router: express.Router) => {
 
     router.patch("/purchase/consent", CatchAsync(OrderConsentUpdation))
     router.patch("/sip/consent", CatchAsync(PurchasePlanConsentUpdation))
+
+    // Transaction-level OTP consent (modular; reused by purchase/redemption/SIP)
+    router.post("/consent/init", CatchAsync(InitiateTransactionConsent))
+    router.post("/consent/verify", CatchAsync(VerifyTransactionConsent))
+    router.post("/consent/attach-order", CatchAsync(AttachOrderToConsent))
+    router.get("/consent/:consentId/status", CatchAsync(GetTransactionConsentStatus))
 }
 
 export default { WITH_TOKEN }

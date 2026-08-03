@@ -1,5 +1,4 @@
 import express from 'express';
-import bcrypt from 'bcrypt';
 import HttpStatus from 'http-status';
 import { z } from 'zod';
 import redisClient from '../utils/redis';
@@ -9,6 +8,7 @@ import { smsSender } from '../utils/sms-sender';
 import { SignContactVerificationToken, ContactTarget } from '../utils/token-generation';
 import { logger } from '../utils/logger';
 import constants from '../constants';
+import { generateOtpCode, hashOtpCode, compareOtpCode, storeOtpHash, getOtpHash, deleteOtpHash } from '../utils/otp-code';
 
 const CODE_TTL_SECONDS = 10 * 60;
 const COOLDOWN_SECONDS = 30;
@@ -21,11 +21,6 @@ const cooldownKey = (target: ContactTarget, value: string) => `otp:cooldown:${ta
 const hourKey = (target: ContactTarget, value: string) => `otp:hourly:${target}:${value.toLowerCase()}`;
 
 const isDev = () => process.env.NODE_ENV !== constants.PRODUCTION && false;
-
-const generateCode = (): string => {
-    const n = Math.floor(Math.random() * 1_000_000);
-    return n.toString().padStart(6, '0');
-};
 
 const SendSchema = z.object({
     target: z.enum(['email', 'phone']),
@@ -69,9 +64,9 @@ const SendOtp = async (req: express.Request, res: express.Response, next: expres
         return;
     }
 
-    const code = generateCode();
-    const codeHash = await bcrypt.hash(code, 8);
-    await redisClient.set(codeKey(target, value), codeHash, { EX: CODE_TTL_SECONDS });
+    const code = generateOtpCode();
+    const codeHash = await hashOtpCode(code);
+    await storeOtpHash(codeKey(target, value), codeHash, CODE_TTL_SECONDS);
     await redisClient.set(cKey, '1', { EX: COOLDOWN_SECONDS });
 
     try {
@@ -117,25 +112,25 @@ const VerifyOtp = async (req: express.Request, res: express.Response, next: expr
     const { target, value, code } = parsed.data;
 
     if (isDev() && code === DEV_BYPASS_CODE) {
-        await redisClient.del(codeKey(target, value));
+        await deleteOtpHash(codeKey(target, value));
         const token = SignContactVerificationToken({ target, value });
         res.status(HttpStatus.OK).send({ message: constants.SUCCESS, verified: true, verificationToken: token });
         return;
     }
 
-    const storedHash = await redisClient.get(codeKey(target, value));
+    const storedHash = await getOtpHash(codeKey(target, value));
     if (!storedHash) {
         next(new AppError('Code expired. Request a new one.', HttpStatus.BAD_REQUEST));
         return;
     }
 
-    const ok = await bcrypt.compare(code, storedHash);
+    const ok = await compareOtpCode(code, storedHash);
     if (!ok) {
         next(new AppError('Incorrect code', HttpStatus.BAD_REQUEST));
         return;
     }
 
-    await redisClient.del(codeKey(target, value));
+    await deleteOtpHash(codeKey(target, value));
     const token = SignContactVerificationToken({ target, value });
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, verified: true, verificationToken: token });
 };
