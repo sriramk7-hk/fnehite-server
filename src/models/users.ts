@@ -15,7 +15,7 @@ const ObjectId = mongoose.Schema.Types.ObjectId;
 const UserSchema = new mongoose.Schema({
     clientId: { type: String, unique: true, index: true, default: generateClientId },
     userName: { type: String, required: true },
-    profileImage: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.MEDIA },
+    profileImage: { type: String },
     email: { type: String, required: true },
     status: { type: String, enum: STATUS_VALUES, default: STATUS.USER_MEMBER_STATUS.ACTIVE },
 }, { timestamps: true })

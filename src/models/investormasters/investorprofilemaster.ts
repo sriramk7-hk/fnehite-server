@@ -77,10 +77,7 @@ export const getInvestorProfilesByClientId = async (clientId: string) => {
     let investorProfileIds = [userIds, memberIds].flat()
 
     let investorProfiles = await investorProfileModal.find({ userInfo: { $in: investorProfileIds } }).populate({
-        path: "userInfo",
-        populate: {
-            path: "profileImage"
-        }
+        path: "userInfo"
     })
     return investorProfiles;
 }

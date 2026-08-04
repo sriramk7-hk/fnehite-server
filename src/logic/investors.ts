@@ -10,6 +10,7 @@ import { getInvestmentAccountsByInvestorProfileIds } from "../models/investormas
 import { getAllEmails } from "../models/investormasters/emailmaster";
 import { getAllPhoneNumbers } from "../models/investormasters/phonenumbermaster";
 import { sumSchemeMetrics, weightedXirr } from "../utils/investment/aggregations";
+import { resolveProfileImageKeys } from "../utils/media";
 
 const TransformRawMandateData = (mandate: any) => {
     return {
@@ -36,6 +37,7 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
     let phoneNumbers = await getAllPhoneNumbers()
     let investmountAccounts = await getInvestmentAccountsByInvestorProfileIds(data.map((val: any) => val._id))
     let schemeWiseReports = await getSchemeWiseReportsByMFInvestmentAccountIds(investmountAccounts.map((val: any) => val._id))
+    let profileImageMap = await resolveProfileImageKeys(data.map((val: any) => val.userInfo?.profileImage))
 
     let investAccountMap = new Map()
     investmountAccounts.forEach((inv: any) => {
@@ -56,14 +58,10 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
         let userEmails = emails.filter((email: any) => email.investorProfileId.toString() === val._id.toString());
         let userPhoneNumbers = phoneNumbers.filter((phoneNumber: any) => phoneNumber.investorProfileId.toString() === val._id.toString());
 
-        let userInfoObj = val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS ? {
+        let userInfoObj = {
             id: val._id,
             name: val.name,
-            profileImage: val.userInfo?.profileImage?.storageKey,
-        } : {
-            id: val._id,
-            name: val.name,
-            profileImage: val.userInfo?.profileImage?.storageKey,
+            profileImage: profileImageMap.get(val.userInfo?.profileImage),
         }
 
         let mfInvestmentAccountId = investAccountMap.get(val._id.toString())

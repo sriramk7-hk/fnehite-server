@@ -255,11 +255,11 @@ const ConfirmPhotoUpload = async (req: express.Request, res: express.Response, n
 
         let investor = await getProfileById(investorId)
 
-        console.log(investorId, mediaId, investor)
+        // Save the R2 storageKey directly on the profile so reads don't need a populate hop.
         if (investor?.userType === constants.RELATIONAL_DB_NAMES.MEMBERS) {
-            await updateMemberById(String(investor.userInfo), { $set: { profileImage: mediaId } });
+            await updateMemberById(String(investor.userInfo), { $set: { profileImage: storageKey } });
         } else if (investor?.userType === constants.RELATIONAL_DB_NAMES.USERS) {
-            await updateUserById(String(investor.userInfo), { $set: { profileImage: mediaId } });
+            await updateUserById(String(investor.userInfo), { $set: { profileImage: storageKey } });
         }
 
 

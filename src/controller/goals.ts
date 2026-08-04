@@ -12,6 +12,7 @@ import { getInvestmentAccountsByInvestorProfileIds } from "../models/investormas
 import { getSchemeWiseReportsByMFInvestmentAccountIds } from "../models/investormasters/report";
 import { getFundsByIds } from "../models/mutualfundsmaster";
 import { ORDER_STATUS } from "../enums/transaction";
+import { resolveProfileImageKeys } from "../utils/media";
 
 const CreateGoal = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
 
@@ -232,6 +233,7 @@ const GetInvestorsWithGoalsSummary = async (req: express.Request, res: express.R
         let { clientId } = req.user as any;
 
         let investors = await getInvestorProfilesByClientId(clientId);
+        let profileImageMap = await resolveProfileImageKeys(investors.map((i: any) => i.userInfo?.profileImage));
         let investorSummary = [];
 
         for (let investor of investors) {
@@ -295,7 +297,7 @@ const GetInvestorsWithGoalsSummary = async (req: express.Request, res: express.R
             investorSummary.push({
                 investorId: invId,
                 name: (investor as any).name,
-                profileImage: (investor as any).userInfo?.profileImage?.storageKey,
+                profileImage: profileImageMap.get((investor as any).userInfo?.profileImage),
                 totalGoals,
                 totalInvested,
                 totalCurrentValue,

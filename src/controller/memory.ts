@@ -13,6 +13,7 @@ import { MEDIA_STATUS } from "../enums/status";
 import { MEMORY_INVESTMENT_TYPE, TIMELINE_ENTRY_TYPE, MEMBER_ROLE, MemberRole } from "../enums/memory";
 import OrderModel from "../models/transactionmasters/ordermaster";
 import { ORDER_STATUS } from "../enums/transaction";
+import { resolveProfileImageKey } from "../utils/media";
 
 // GOAL_WON handles the 100% case; keep progress-only thresholds here.
 const AUTO_MILESTONE_THRESHOLDS = [10, 25, 50, 75, 100];
@@ -27,7 +28,7 @@ const buildInvestorSummary = (profile: any) => ({
     id: String(profile._id),
     name: profile.name,
     role: resolveMemberRole(profile),
-    profileImage: profile.userInfo && (profile.userInfo as any).profileImage?.storageKey,
+    profileImage: resolveProfileImageKey((profile.userInfo as any)?.profileImage),
 });
 
 const decimalToNumber = (val: any): number => {
@@ -456,7 +457,7 @@ const GetSummary = async (req: express.Request, res: express.Response, next: exp
             const mems = recentMemories.filter((val: any) => String(val.investorId) === String(profile._id)) // Top 2 memories for the dynamic layout (1 large vs 2 small)
 
             // Extract the profile image correctly from user info if available
-            let profileImage = profile.userInfo && (profile.userInfo as any).profileImage?.storageKey;
+            let profileImage = resolveProfileImageKey((profile.userInfo as any)?.profileImage);
 
             // Generate Role Subtext
             const role = (profile.userType === constants.RELATIONAL_DB_NAMES.USERS) ? "HEAD OF FAMILY" : "CO-INVESTOR";
