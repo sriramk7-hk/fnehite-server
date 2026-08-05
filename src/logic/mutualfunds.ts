@@ -4,6 +4,7 @@ import { fetchAUMData, fetchMultipleMutualFundsData } from "../utils/mutual-fund
 import { FUND_SUB_CATEGORIES_NAME } from "../constants/funds";
 import { createMFOrder, getMFOrder, updateMFOrder } from "../utils/purchases/mfpurchases";
 import { createOrder, updateOrderById, getOrderById } from "../models/transactionmasters/ordermaster";
+import DB from "../utils/db";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
@@ -149,8 +150,8 @@ export const InitiateMFLumpsumPurchase = async (data: { investorId: string; isin
 	return { apiResponse, fundId: fund?._id };
 };
 
-export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { uniqueBundleOrderId?: string, bundleId?: string, investorInternalId: any; fundInternalId: any; }) => {
-	const { investorInternalId, fundInternalId, bundleId, uniqueBundleOrderId } = metadata;
+export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { uniqueBundleOrderId?: string, bundleId?: string, investorInternalId: any; fundInternalId: any; goalId?: string; }) => {
+	const { investorInternalId, fundInternalId, bundleId, uniqueBundleOrderId, goalId } = metadata;
 	const amount = apiResponse.amount;
 
 	try {
@@ -165,6 +166,10 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
 		if (bundleId) {
 			orderObj.bundleId = bundleId
 			orderObj.uniqueBundleOrderId = uniqueBundleOrderId
+		}
+		if (goalId) {
+			orderObj.goalId = DB.getObjectId(goalId);
+			orderObj.isLinkedToGoal = true;
 		}
 
 		const newOrder = await createOrder(orderObj);

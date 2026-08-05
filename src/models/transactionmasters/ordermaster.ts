@@ -112,6 +112,19 @@ export const updateOrdersByIds = async (ids: string[], updateObj: Record<string,
     return await OrderModel.updateMany({ _id: { $in: idObjs } }, updateObj);
 }
 
+// Lightweight association: writes goalId + isLinkedToGoal without touching currentAmount.
+// Used at order-creation time. The webhook `MF_PURCHASE_SUCCESSFUL` is the only writer of currentAmount.
+export const attachGoalToOrder = async (orderId: string, goalId: string) => {
+    const orderIdObj = DB.getObjectId(orderId);
+    const goalIdObj = DB.getObjectId(goalId);
+    return await OrderModel.updateOne({ _id: orderIdObj }, { goalId: goalIdObj, isLinkedToGoal: true });
+};
+
+export const attachGoalToBundleOrders = async (uniqueBundleOrderId: string, goalId: string) => {
+    const goalIdObj = DB.getObjectId(goalId);
+    return await OrderModel.updateMany({ uniqueBundleOrderId }, { goalId: goalIdObj, isLinkedToGoal: true });
+};
+
 export const assignGoalToOrders = async (orderIds: string[], goalId: string) => {
     const goalIdObj = DB.getObjectId(goalId);
     let resolvedOrderIds: string[] = [];

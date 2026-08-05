@@ -9,6 +9,7 @@ import { ORDER_TYPE } from "../enums/transaction";
 import { createOrder } from "../models/transactionmasters/ordermaster";
 import { logger } from "../utils/logger";
 import { getIndividualFunds } from "../models/mutualfundsmaster";
+import DB from "../utils/db";
 
 export const InitiateSIPPurchase = async (data: { 
     investorId: string; 
@@ -60,7 +61,7 @@ export const InitiateSIPPurchase = async (data: {
 };
 
 export const FinalizeLocalSIPRecords = async (apiResponse: any, metadata: any) => {
-    const { investorInternalId, fundInternalId, mandateId, frequency, totalInstallments } = metadata;
+    const { investorInternalId, fundInternalId, mandateId, frequency, totalInstallments, goalId } = metadata;
 
     try {
         const orderObj: any = {
@@ -71,13 +72,17 @@ export const FinalizeLocalSIPRecords = async (apiResponse: any, metadata: any) =
             mfPurchasePlanReferenceId: apiResponse.id,
             sipDetails: {
                 frequency,
-                startDate: apiResponse.scheduled_on || new Date(), 
+                startDate: apiResponse.scheduled_on || new Date(),
                 totalInstallments,
                 filledInstallments: 0,
                 mandateId
             },
             items: [{ fundId: fundInternalId, amount: apiResponse.amount }]
         };
+        if (goalId) {
+            orderObj.goalId = DB.getObjectId(goalId);
+            orderObj.isLinkedToGoal = true;
+        }
 
         const newOrder = await createOrder(orderObj);
         
@@ -93,7 +98,7 @@ export const FinalizeLocalSIPRecords = async (apiResponse: any, metadata: any) =
     }
 };
 
-export const ProcessBatchSIPOrder = async (orders: any, { mandateId, investorId, ip_address }: any) => {
+export const ProcessBatchSIPOrder = async (orders: any, { mandateId, investorId, ip_address, goalId }: any) => {
 
     const investor = await getProfileById(investorId);
     const mandate = await getMandateById(mandateId);
@@ -133,9 +138,10 @@ export const ProcessBatchSIPOrder = async (orders: any, { mandateId, investorId,
         
         mfSIP.data.map(async (order: any) => {
             let fundId = fundMap.get(order?.scheme)
-            await FinalizeLocalSIPRecords(order, { 
+            await FinalizeLocalSIPRecords(order, {
                 fundInternalId: fundId, investorInternalId: investor._id,
-                mandateId, frequency: order?.frequency, totalInstallments: order?.number_of_installments
+                mandateId, frequency: order?.frequency, totalInstallments: order?.number_of_installments,
+                goalId,
             })
         })
     }

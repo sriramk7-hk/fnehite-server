@@ -22,7 +22,7 @@ import { InitiateSIPPurchase, FinalizeLocalSIPRecords, ProcessBatchSIPOrder } fr
 
 const CreateSIP = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { investorId, isin, amount, mandateId, frequency, startDate, totalInstallments } = req.body;
+        const { investorId, isin, amount, mandateId, frequency, startDate, totalInstallments, goalId } = req.body;
         if (!investorId || !isin || !amount || !frequency || !startDate || !totalInstallments) {
             next(new AppError("Missing required fields: investorId, isin, amount, frequency, startDate, totalInstallments", HttpStatus.BAD_REQUEST));
             return;
@@ -42,7 +42,8 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
                 fundInternalId: sipOrder.fundInternalId,
                 mandateId,
                 frequency,
-                totalInstallments
+                totalInstallments,
+                goalId,
             })
         }
 
@@ -55,12 +56,12 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
 };
 
 const CreateBatchSIP = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const { investorId, orders, mandateId } = req.body
+    const { investorId, orders, mandateId, goalId } = req.body
     const ip_address = req.headers.client_ip as string;
 
     try {
 
-        await ProcessBatchSIPOrder(orders, { mandateId, investorId, ip_address })
+        await ProcessBatchSIPOrder(orders, { mandateId, investorId, ip_address, goalId })
 
         return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS });
 

@@ -153,6 +153,14 @@ const GOAL_CATEGORIES = {
     GADGETS: "gadgets",
     VACATION: "vacation",
     OTHER: "other",
+    HIGHER_EDUCATION: "higher_education",
+    OVERSEAS_EDUCATION: "overseas_education",
+    MARRIAGE: "marriage",
+    FIRST_BUSINESS: "first_business",
+    FIRST_HOME: "first_home",
+    DREAM_TRAVEL: "dream_travel",
+    EMERGENCY_FUND: "emergency_fund",
+    CUSTOM: "custom",
 } as const
 
 const REPORT_TYPE = {

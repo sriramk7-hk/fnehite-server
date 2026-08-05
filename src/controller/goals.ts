@@ -16,14 +16,23 @@ import { resolveProfileImageKeys } from "../utils/media";
 
 const CreateGoal = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
 
-    const { investorId, goalName, goalCategory, targetAmount, targetDate, orderIds } = req.body as any;
+    const {
+        investorId,
+        goalName,
+        goalCategory,
+        targetAmount,
+        targetDate,
+        existingSavings,
+        expectedInflation,
+        expectedReturn,
+    } = req.body as any;
 
-    let goal = await createGoal({ investorId, goalName, goalCategory, targetAmount, targetDate });
+    const goalPayload: Record<string, any> = { investorId, goalName, goalCategory, targetAmount, targetDate };
+    if (existingSavings !== undefined) goalPayload.existingSavings = Number(existingSavings) || 0;
+    if (expectedInflation !== undefined) goalPayload.expectedInflation = Number(expectedInflation);
+    if (expectedReturn !== undefined) goalPayload.expectedReturn = Number(expectedReturn);
 
-    console.log("ORDER IDS", orderIds)
-    if (orderIds && orderIds.length > 0) {
-        await assignGoalToOrders(orderIds, String(goal._id));
-    }
+    const goal = await createGoal(goalPayload);
 
     res.status(HttpStatus.OK).send({ message: constants.SUCCESS, goal })
 }

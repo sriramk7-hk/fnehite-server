@@ -3,7 +3,7 @@ import HttpStatus from "http-status";
 import constantsFP from "../constants/fintech-primitives";
 import { logger } from "../utils/logger";
 import { createMFOrder, generateUniqueBundleOrderId, getMFOrder, updateMFOrder, updateBatchMFOrder, retryMFPurchase } from "../utils/purchases/mfpurchases";
-import { createOrder, updateOrderById, getOrderById, getOrdersByUniqueBundleOrderId, updateOrdersByIds } from "../models/transactionmasters/ordermaster";
+import { createOrder, updateOrderById, getOrderById, getOrdersByUniqueBundleOrderId, updateOrdersByIds, attachGoalToBundleOrders } from "../models/transactionmasters/ordermaster";
 import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId, getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
 import { getFundByISIN, getFundByBundleId } from "../models/mutualfundsmaster";
 import { BUNDLE_ORDER_ID_PREFIX } from "../constants/funds";
@@ -28,7 +28,7 @@ import { InitiateMFLumpsumPurchase, FinalizeLocalOrderRecords, ProcessBatchLumps
 
 const CreateLumpsumPurchase = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { investorId, isin, amount } = req.body;
+        const { investorId, isin, amount, goalId } = req.body;
         const ip_address = req.headers.client_ip as string;
 
         if (!investorId || !isin || !amount) {
@@ -40,7 +40,7 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
 
         let localOrder = {} as any
         if (lumpsumOrder) {
-            localOrder = await FinalizeLocalOrderRecords(lumpsumOrder.apiResponse, { fundInternalId: lumpsumOrder.fundId, investorInternalId: investorId })
+            localOrder = await FinalizeLocalOrderRecords(lumpsumOrder.apiResponse, { fundInternalId: lumpsumOrder.fundId, investorInternalId: investorId, goalId })
         }
         return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: localOrder?.orderId, transactionId: localOrder?.transactionId });
 
@@ -51,7 +51,7 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
 }
 
 const CreateBatchLumpsumOrder = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const { investorId, bundleId, totalAmount } = req.body
+    const { investorId, bundleId, totalAmount, goalId } = req.body
     const ip_address = req.headers.client_ip as string;
 
     try {
@@ -73,6 +73,10 @@ const CreateBatchLumpsumOrder = async (req: express.Request, res: express.Respon
             })
 
             await ProcessBatchLumpsumOrder(orders, { ip_address, investorId, bundleId: bundle._id, uniqueBundleOrderId })
+
+            if (goalId) {
+                await attachGoalToBundleOrders(uniqueBundleOrderId, goalId);
+            }
 
             return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, uniqueBundleOrderId, bundleId: bundle._id });
         }
