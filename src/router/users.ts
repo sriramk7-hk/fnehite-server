@@ -1,6 +1,6 @@
 import express from "express"
 import { GetAllUsers, GetUserInfoById, GetUserInfoByToken } from "../controller/users"
-import { CreateMember, GetMemberById, GetMembersByParentId, GetMembersByParentIdToken, UpdateMember, RequestPhotoUpload, ConfirmPhotoUpload } from "../controller/members"
+import { CreateMember, GetMemberById, GetMembersByParentId, GetMembersByParentIdToken, UpdateMember, RequestPhotoUpload, ConfirmPhotoUpload, GetGuardianCandidates } from "../controller/members"
 import { CreateNominee, UpdateNominee, GetNomineesByMember, DeactivateNominee } from "../controller/nominees"
 import { CatchAsync } from "../utils/error-handler"
 import Validate from "../middleware/zod-validate"
@@ -18,6 +18,7 @@ export default (router: express.Router) => {
     router.get("/get/member/info/:memberId", CatchAsync(GetMemberById))
     router.get("/get/members/byparentId/:parentId", CatchAsync(GetMembersByParentId))
     router.get("/get/members/byparent", CatchAsync(GetMembersByParentIdToken))
+    router.get("/get/guardian/candidates", CatchAsync(GetGuardianCandidates))
 
     // Contacts
     // router.delete("/delete/email/:emailId", CatchAsync(DeleteEmail))

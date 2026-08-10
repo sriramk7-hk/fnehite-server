@@ -9,10 +9,34 @@ import { StartWorker } from "../worker/worker";
 import { RegisterWebhooks } from "../scripts/init-webhooks"
 import OrderModel from "../models/transactionmasters/ordermaster";
 import TransactionModel from "../models/transactionmasters/transactionmaster";
+import investorProfileModal from "../models/investormasters/investorprofilemaster";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_PLAN_STATUS, ORDER_TYPE, TRANSACTION_TYPE } from "../enums/transaction";
 import { addToHolding, updateHoldingsFolio } from "../models/investormasters/holdingsmaster";
 import { increaseGoalCurrentAmount } from "../models/investormasters/goalmaster";
+
+/**
+ * The `investorProfileId` unique index was originally created without `sparse: true`.
+ * Once record-only minors (which have no FP investorProfileId) exist, a second null
+ * insert triggers E11000 against that stale index. Drop it if present so Mongoose
+ * can recreate it as a sparse unique index on next model use / next startup sync.
+ */
+async function syncInvestorProfileIndexes() {
+	try {
+		const collection = investorProfileModal.collection;
+		const indexes = await collection.indexes();
+		const stale = indexes.find((idx: any) =>
+			idx.name === 'investorProfileId_1' && idx.unique === true && idx.sparse !== true
+		);
+		if (stale) {
+			await collection.dropIndex('investorProfileId_1');
+			logger.info('Dropped stale non-sparse index investorProfileId_1 on investorprofiles');
+		}
+		await investorProfileModal.syncIndexes();
+	} catch (err) {
+		logger.error('syncInvestorProfileIndexes failed', err);
+	}
+}
 
 async function InitializeServer() {
 	try {
@@ -23,6 +47,8 @@ async function InitializeServer() {
 
 
 		// await RegisterWebhooks()
+
+		await syncInvestorProfileIndexes();
 
 		StartWorker();
 

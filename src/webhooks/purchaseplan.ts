@@ -2,9 +2,10 @@ import { Request, Response, NextFunction } from "express";
 import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
 import { createWebhooksEvent, getEventByMasterId } from "../models/webhooksevent";
-import { updateOrderByMfPurchasePlanId } from "../models/transactionmasters/ordermaster";
+import OrderModel, { updateOrderByMfPurchasePlanId } from "../models/transactionmasters/ordermaster";
 import fintechPrimitives from "../constants/fintech-primitives";
 import { TRANSACTION_PLAN_STATUS } from "../enums/transaction";
+import { scheduleReconcileRecordOnly } from "../logic/record-only-reconcile";
 
 export const PURCHASE_PLAN_EVENTS = {
     MF_PURCHASE_PLAN_CREATED: "mf_purchase_plan.created",
@@ -40,6 +41,11 @@ const handlePurchasePlanUpdate = async (purchasePlanId: string, purchasePlanObj:
         updateObj["sipDetails.endDate"] = purchasePlanObj?.end_date
     }
     await updateOrderByMfPurchasePlanId(purchasePlanId, updateObj);
+
+    try {
+        const parent = await OrderModel.findOne({ mfPurchasePlanReferenceId: purchasePlanId }).lean();
+        if (parent?.investorId) scheduleReconcileRecordOnly(parent.investorId as any);
+    } catch (_) { /* best-effort */ }
 }
 
 

@@ -19,10 +19,12 @@ import fintechPrimitives from "../constants/fintech-primitives";
 import { getOnePhoneNumberMasterByInvestorProfileId } from "../models/investormasters/phonenumbermaster";
 import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailmaster";
 import { InitiateSIPPurchase, FinalizeLocalSIPRecords, ProcessBatchSIPOrder } from "../logic/purchase-plan";
+import { scheduleReconcileRecordOnly } from "../logic/record-only-reconcile";
+import { resolveExecutionInvestor } from "../logic/execution-investor";
 
 const CreateSIP = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
-        const { investorId, isin, amount, mandateId, frequency, startDate, totalInstallments, goalId } = req.body;
+        const { investorId, isin, amount, mandateId, frequency, startDate, totalInstallments, goalId, installmentDay } = req.body;
         if (!investorId || !isin || !amount || !frequency || !startDate || !totalInstallments) {
             next(new AppError("Missing required fields: investorId, isin, amount, frequency, startDate, totalInstallments", HttpStatus.BAD_REQUEST));
             return;
@@ -31,7 +33,7 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
         const ip_address = req.headers.client_ip as string;
 
         let sipOrder = await InitiateSIPPurchase({
-            amount, frequency, investorId, isin, mandateId, totalInstallments, ipAddress: ip_address
+            amount, frequency, investorId, isin, mandateId, totalInstallments, ipAddress: ip_address, installmentDay
         })
 
         let localSIPOrder = {} as any;
@@ -39,12 +41,14 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
         if (sipOrder) {
             localSIPOrder = await FinalizeLocalSIPRecords(sipOrder.apiResponse, {
                 investorInternalId: sipOrder.investorInternalId,
+                executionInvestorInternalId: (sipOrder as any).executionInvestorInternalId,
                 fundInternalId: sipOrder.fundInternalId,
                 mandateId,
                 frequency,
                 totalInstallments,
                 goalId,
             })
+            scheduleReconcileRecordOnly(sipOrder.investorInternalId as any);
         }
 
         return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: localSIPOrder?.orderId });
@@ -62,6 +66,8 @@ const CreateBatchSIP = async (req: express.Request, res: express.Response, next:
     try {
 
         await ProcessBatchSIPOrder(orders, { mandateId, investorId, ip_address, goalId })
+
+        scheduleReconcileRecordOnly(investorId);
 
         return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS });
 
@@ -113,8 +119,21 @@ const PurchasePlanConsentUpdation = async (req: express.Request, res: express.Re
             return next(consentErr);
         }
 
-        let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(String(order.investorId));
-        let emailMaster = await getOneEmailMasterByInvestorId(String(order.investorId));
+        // Trust resolveExecutionInvestor as the source of truth — it inspects the profile's
+        // recordOnly flag at call time, so it self-heals SIP orders that were persisted with
+        // an incorrect executedByInvestorId (e.g. minor's id) by an earlier code path.
+        const { executionInvestorId } = await resolveExecutionInvestor(String(order.investorId));
+        const contactInvestorId = String(executionInvestorId);
+        let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(contactInvestorId);
+        let emailMaster = await getOneEmailMasterByInvestorId(contactInvestorId);
+
+        if (!phoneNumberMaster?.phoneNumber && !emailMaster?.email) {
+            next(new AppError(
+                `No email/phone on file for holder ${contactInvestorId}. If this is a record-only minor, the guardian's profile is missing contacts.`,
+                HttpStatus.PRECONDITION_FAILED,
+            ));
+            return;
+        }
 
         await updatePurchasePlanSIP({
             id: order?.mfPurchasePlanReferenceId,
@@ -127,6 +146,8 @@ const PurchasePlanConsentUpdation = async (req: express.Request, res: express.Re
         });
 
         await updateOrderById(String(orderId), { isConsentUpdated: true });
+
+        scheduleReconcileRecordOnly(order.investorId as any);
 
         return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId });
 

@@ -1,6 +1,8 @@
 import { SyncSchemeWiseReturns } from "../utils/investment/reports";
 import { getGoalsByInvestorId } from "../models/investormasters/goalmaster";
 import { getOrdersLinkedWithGoals } from "../models/transactionmasters/ordermaster";
+import { getProfileById } from "../models/investormasters/investorprofilemaster";
+import { computeRecordOnlyKPIs } from "./record-only-kpis";
 
 export const TransformRawHoldings = async (rawHoldings: any, investorId: string) => {
     const totalPortfolioValue = rawHoldings.reduce((acc: any, curr: any) => {
@@ -8,10 +10,45 @@ export const TransformRawHoldings = async (rawHoldings: any, investorId: string)
         return acc + amt;
     }, 0);
 
-    const [schemeWiseReports, goals] = await Promise.all([
-        SyncSchemeWiseReturns(investorId),
-        getGoalsByInvestorId(investorId)
-    ]);
+    const investorProfile = await getProfileById(investorId);
+    const isRecordOnly = investorProfile?.recordOnly === true;
+
+    // For record-only minors, KPIs are derived from local Holdings/Transactions × guardian's NAV.
+    // For everyone else, use the FP-side scheme-wise report.
+    let perIsinKPIs = new Map<string, { investedAmount: number; currentValue: number; unrealizedGain: number; absoluteReturn: number; }>();
+    let goals: any[] = [];
+
+    if (isRecordOnly) {
+        const [kpis, gs] = await Promise.all([
+            computeRecordOnlyKPIs(investorId),
+            getGoalsByInvestorId(investorId),
+        ]);
+        goals = gs;
+        for (const s of kpis.schemes) {
+            perIsinKPIs.set(s.isin, {
+                investedAmount: s.investedAmount,
+                currentValue: s.currentValue,
+                unrealizedGain: s.unrealizedGain,
+                absoluteReturn: s.absoluteReturn,
+            });
+        }
+    } else {
+        const [schemeWiseReports, gs] = await Promise.all([
+            SyncSchemeWiseReturns(investorId),
+            getGoalsByInvestorId(investorId),
+        ]);
+        goals = gs;
+        for (const r of schemeWiseReports || []) {
+            if (r?.isin) {
+                perIsinKPIs.set(r.isin, {
+                    investedAmount: Number(r.investedAmount || 0),
+                    currentValue: Number(r.currentValue || 0),
+                    unrealizedGain: Number(r.unrealizedGain || 0),
+                    absoluteReturn: Number(r.absoluteReturn || 0),
+                });
+            }
+        }
+    }
 
     // Fetch all orders linked with these goals to find the mapping between ISIN and Goal
     const linkedOrders = await getOrdersLinkedWithGoals(goals.map(g => String(g._id)));
@@ -36,7 +73,7 @@ export const TransformRawHoldings = async (rawHoldings: any, investorId: string)
         const allocationPercentage = totalPortfolioValue > 0
             ? parseFloat(((amount / totalPortfolioValue) * 100).toFixed(2))
             : 0;
-        let report = schemeWiseReports.find((val: any) => val.isin === isin)
+        const report = perIsinKPIs.get(isin);
 
         return {
             fund: holding.fundId.schemeName || '',
@@ -45,7 +82,7 @@ export const TransformRawHoldings = async (rawHoldings: any, investorId: string)
             subCategory: (holding.fundId.subCategory || '').toUpperCase(),
             logo: holding.fundId.amcId?.image || '',
             allocationPercentage: allocationPercentage,
-            invested: report?.investedAmount || 0,
+            invested: isRecordOnly ? amount : (report?.investedAmount || 0),
             currentValue: report?.currentValue || 0,
             percentageChange: report?.absoluteReturn || 0,
             changeValue: report?.unrealizedGain || 0,

@@ -10,25 +10,27 @@ import { createOrder } from "../models/transactionmasters/ordermaster";
 import { logger } from "../utils/logger";
 import { getIndividualFunds } from "../models/mutualfundsmaster";
 import DB from "../utils/db";
+import { resolveExecutionInvestor } from "./execution-investor";
 
-export const InitiateSIPPurchase = async (data: { 
-    investorId: string; 
-    isin: string; 
-    amount: number; 
-    mandateId: string; 
-    frequency: string; 
+export const InitiateSIPPurchase = async (data: {
+    investorId: string;
+    isin: string;
+    amount: number;
+    mandateId: string;
+    frequency: string;
     totalInstallments: number;
-    ipAddress?: string; 
+    ipAddress?: string;
+    installmentDay?: number;
 }) => {
-    const { investorId, isin, amount, mandateId, frequency, totalInstallments, ipAddress } = data;
+    const { investorId, isin, amount, mandateId, frequency, totalInstallments, ipAddress, installmentDay } = data;
 
-    // 1. Fetch requirements for payload
-    const investor = await getProfileById(investorId);
+    // Resolve execution vs. recorded investor for record-only minors.
+    const { recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
+
     const fund = await getFundByISIN(isin);
     const mandate = await getMandateById(mandateId);
-    const investmentAccount = await getInvestmentAccountByInvestorProfile(investorId);
+    const investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
 
-    if (!investor) throw new Error('INVESTOR_NOT_FOUND');
     if (!fund) throw new Error('FUND_NOT_FOUND');
     if (!investmentAccount?.investaccountMasterId) throw new Error('INVESTMENT_ACCOUNT_REQUIRED');
 
@@ -39,7 +41,7 @@ export const InitiateSIPPurchase = async (data: {
         frequency,
         systematic: true,
         number_of_installments: totalInstallments,
-        installment_day: frequency === SIP_FREQUENCY.DAILY ? null : 1,
+        installment_day: frequency === SIP_FREQUENCY.DAILY ? null : (installmentDay ?? 1),
         auto_generate_installments: true,
         user_ip: ipAddress,
         payment_method: PAYMENT_METHODS.MANDATE.toLowerCase(),
@@ -52,7 +54,8 @@ export const InitiateSIPPurchase = async (data: {
     // 3. Finalize local DB records
     return {
         apiResponse,
-        investorInternalId: investor._id,
+        investorInternalId: recordedInvestorId,
+        executionInvestorInternalId: executionInvestorId,
         fundInternalId: fund._id,
         mandateId,
         frequency,
@@ -61,11 +64,12 @@ export const InitiateSIPPurchase = async (data: {
 };
 
 export const FinalizeLocalSIPRecords = async (apiResponse: any, metadata: any) => {
-    const { investorInternalId, fundInternalId, mandateId, frequency, totalInstallments, goalId } = metadata;
+    const { investorInternalId, executionInvestorInternalId, fundInternalId, mandateId, frequency, totalInstallments, goalId } = metadata;
 
     try {
         const orderObj: any = {
             investorId: investorInternalId,
+            executedByInvestorId: executionInvestorInternalId || investorInternalId,
             orderType: ORDER_TYPE.SIP,
             totalAmount: apiResponse.amount,
             transactionPlanStatus: apiResponse.state, // Map directly from API response
@@ -100,15 +104,14 @@ export const FinalizeLocalSIPRecords = async (apiResponse: any, metadata: any) =
 
 export const ProcessBatchSIPOrder = async (orders: any, { mandateId, investorId, ip_address, goalId }: any) => {
 
-    const investor = await getProfileById(investorId);
+    const { recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
     const mandate = await getMandateById(mandateId);
-    if (!investor) throw new Error('INVESTOR_NOT_FOUND');
 
     let funds = await getIndividualFunds()
     let fundMap = new Map()
     funds.map((val) => fundMap.set(val.isin, val._id.toString()))
 
-    let investmentAccount = await getInvestmentAccountByInvestorProfile(String(investor._id));
+    let investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
 
     let mfSIPOrders = [] as any
 
@@ -122,7 +125,7 @@ export const ProcessBatchSIPOrder = async (orders: any, { mandateId, investorId,
             frequency: val.frequency,
             systematic: true,
             number_of_installments: val.totalInstallments,
-            installment_day: val.frequency === SIP_FREQUENCY.DAILY ? null : 1,
+            installment_day: val.frequency === SIP_FREQUENCY.DAILY ? null : (val.installmentDay ?? 1),
             auto_generate_installments: true,
             user_ip: ip_address,
             payment_method: PAYMENT_METHODS.MANDATE.toLowerCase(),
@@ -139,7 +142,8 @@ export const ProcessBatchSIPOrder = async (orders: any, { mandateId, investorId,
         mfSIP.data.map(async (order: any) => {
             let fundId = fundMap.get(order?.scheme)
             await FinalizeLocalSIPRecords(order, {
-                fundInternalId: fundId, investorInternalId: investor._id,
+                fundInternalId: fundId, investorInternalId: recordedInvestorId,
+                executionInvestorInternalId: executionInvestorId,
                 mandateId, frequency: order?.frequency, totalInstallments: order?.number_of_installments,
                 goalId,
             })

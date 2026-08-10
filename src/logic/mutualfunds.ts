@@ -14,6 +14,7 @@ import { logger } from "../utils/logger";
 import { getIndividualFunds } from "../models/mutualfundsmaster";
 import { createBatchMFOrder, generateUniqueBundleOrderId } from "../utils/purchases/mfpurchases";
 import { SyncFundSchemeCategoryWiseAumSummary } from "../utils/investment/reports";
+import { resolveExecutionInvestor } from "./execution-investor";
 
 function getLumpsumObject(thresholds: any[]): any {
 	if (!Array.isArray(thresholds)) return null;
@@ -126,12 +127,12 @@ const TransformRawBundledMutualFundsData = (data: any) => {
 export const InitiateMFLumpsumPurchase = async (data: { investorId: string; isin: string; amount: number; ipAddress?: string; }) => {
 	const { investorId, isin, amount, ipAddress } = data;
 
-	// 1. Fetch requirements for the external payload
-	const investor = await getProfileById(investorId);
-	const fund = await getFundByISIN(isin);
-	const investmentAccount = await getInvestmentAccountByInvestorProfile(investorId);
+	// Resolve execution vs. recorded investor. For record-only minors, execution goes through the guardian.
+	const { recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
 
-	if (!investor) throw new Error('INVESTOR_NOT_FOUND');
+	const fund = await getFundByISIN(isin);
+	const investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
+
 	if (!fund) throw new Error('FUND_NOT_FOUND');
 	if (!investmentAccount?.investaccountMasterId) throw new Error('INVESTMENT_ACCOUNT_REQUIRED');
 
@@ -147,17 +148,18 @@ export const InitiateMFLumpsumPurchase = async (data: { investorId: string; isin
 	const apiResponse = await createMFOrder(payload);
 
 	// 3. Pass the response and local metadata to the processing function
-	return { apiResponse, fundId: fund?._id };
+	return { apiResponse, fundId: fund?._id, recordedInvestorId, executionInvestorId };
 };
 
-export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { uniqueBundleOrderId?: string, bundleId?: string, investorInternalId: any; fundInternalId: any; goalId?: string; }) => {
-	const { investorInternalId, fundInternalId, bundleId, uniqueBundleOrderId, goalId } = metadata;
+export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { uniqueBundleOrderId?: string, bundleId?: string, investorInternalId: any; fundInternalId: any; goalId?: string; executedByInvestorId?: any }) => {
+	const { investorInternalId, fundInternalId, bundleId, uniqueBundleOrderId, goalId, executedByInvestorId } = metadata;
 	const amount = apiResponse.amount;
 
 	try {
 		// 1. Create local order
 		const orderObj = {
 			investorId: investorInternalId,
+			executedByInvestorId: executedByInvestorId || investorInternalId,
 			orderType: ORDER_TYPE.LUMPSUM,
 			totalAmount: amount,
 			status: apiResponse.state || ORDER_STATUS.UNDER_REVIEW, // Use API state
@@ -178,6 +180,7 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
 		const txObj = {
 			orderId: newOrder._id,
 			investorId: investorInternalId,
+			executedByInvestorId: executedByInvestorId || investorInternalId,
 			fundId: fundInternalId,
 			transactionType: TRANSACTION_TYPE_1.BUY,
 			amount: amount,
@@ -195,7 +198,7 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
 
 	} catch (err) {
 		logger.error("Critical Error: API succeeded but local DB failed to sync.", err);
-		// Note: At this point, the purchase exists externally. 
+		// Note: At this point, the purchase exists externally.
 		// You may need a reconciliation job or a highly descriptive error.
 		throw new Error("LOCAL_SYNC_FAILED");
 	}
@@ -203,14 +206,13 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
 
 export const ProcessBatchLumpsumOrder = async (orders: any, { investorId, ip_address, bundleId, uniqueBundleOrderId }: any) => {
 
-	const investor = await getProfileById(investorId);
-	if (!investor) throw new Error('INVESTOR_NOT_FOUND');
+	const { recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
 
 	let funds = await getIndividualFunds()
 	let fundMap = new Map()
 	funds.map((val) => fundMap.set(val.isin, val._id.toString()))
 
-	let investmentAccount = await getInvestmentAccountByInvestorProfile(String(investor._id));
+	let investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
 
 	let mfPurchaseOrders = [] as any
 
@@ -233,7 +235,13 @@ export const ProcessBatchLumpsumOrder = async (orders: any, { investorId, ip_add
 
 		mfPurchases.data.map(async (order: any) => {
 			let fundId = fundMap.get(order?.scheme)
-			await FinalizeLocalOrderRecords(order, { bundleId, uniqueBundleOrderId, fundInternalId: fundId, investorInternalId: investor._id })
+			await FinalizeLocalOrderRecords(order, {
+				bundleId,
+				uniqueBundleOrderId,
+				fundInternalId: fundId,
+				investorInternalId: recordedInvestorId,
+				executedByInvestorId: executionInvestorId,
+			})
 		})
 	}
 }

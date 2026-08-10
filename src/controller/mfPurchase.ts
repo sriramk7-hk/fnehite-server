@@ -24,6 +24,8 @@ import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailma
 import { getBankAccountByMasterId } from "../models/investormasters/bankaccountmaster";
 import { addMinutesWithOptions } from "date-fns/fp";
 import { InitiateMFLumpsumPurchase, FinalizeLocalOrderRecords, ProcessBatchLumpsumOrder } from "../logic/mutualfunds";
+import { scheduleReconcileRecordOnly } from "../logic/record-only-reconcile";
+import { resolveExecutionInvestor } from "../logic/execution-investor";
 
 
 const CreateLumpsumPurchase = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -40,7 +42,13 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
 
         let localOrder = {} as any
         if (lumpsumOrder) {
-            localOrder = await FinalizeLocalOrderRecords(lumpsumOrder.apiResponse, { fundInternalId: lumpsumOrder.fundId, investorInternalId: investorId, goalId })
+            localOrder = await FinalizeLocalOrderRecords(lumpsumOrder.apiResponse, {
+                fundInternalId: lumpsumOrder.fundId,
+                investorInternalId: lumpsumOrder.recordedInvestorId,
+                executedByInvestorId: lumpsumOrder.executionInvestorId,
+                goalId
+            })
+            scheduleReconcileRecordOnly(lumpsumOrder.recordedInvestorId);
         }
         return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, orderId: localOrder?.orderId, transactionId: localOrder?.transactionId });
 
@@ -77,6 +85,8 @@ const CreateBatchLumpsumOrder = async (req: express.Request, res: express.Respon
             if (goalId) {
                 await attachGoalToBundleOrders(uniqueBundleOrderId, goalId);
             }
+
+            scheduleReconcileRecordOnly(investorId);
 
             return res.status(HttpStatus.CREATED).send({ status: constants.SUCCESS, uniqueBundleOrderId, bundleId: bundle._id });
         }
@@ -163,10 +173,13 @@ const OrderConsentUpdation = async (req: express.Request, res: express.Response,
                 return next(consentErr);
             }
 
-            // Group by investorId (all orders in a bundle have the same investor)
-            const investorId = String(orders[0]?.investorId);
-            let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(investorId);
-            let emailMaster = await getOneEmailMasterByInvestorId(investorId);
+            // Group by investorId (all orders in a bundle have the same investor).
+            // For record-only minors, contacts live on the guardian who actually executes the order.
+            // Trust resolveExecutionInvestor — self-heals orders with a stale/wrong executedByInvestorId.
+            const { executionInvestorId: batchExecId } = await resolveExecutionInvestor(String(orders[0]?.investorId));
+            const contactInvestorId = String(batchExecId);
+            let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(contactInvestorId);
+            let emailMaster = await getOneEmailMasterByInvestorId(contactInvestorId);
 
             const ordersToUpdate = orders.filter((o: any) => !o.isConsentUpdated);
 
@@ -233,8 +246,10 @@ const OrderConsentUpdation = async (req: express.Request, res: express.Response,
             return next(consentErr);
         }
 
-        let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(String(order.investorId));
-        let emailMaster = await getOneEmailMasterByInvestorId(String(order.investorId));
+        const { executionInvestorId: singleExecId } = await resolveExecutionInvestor(String(order.investorId));
+        const contactInvestorIdSingle = String(singleExecId);
+        let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(contactInvestorIdSingle);
+        let emailMaster = await getOneEmailMasterByInvestorId(contactInvestorIdSingle);
 
         let respData = await updateMFOrder({
             id: transaction?.mfPurchaseReferenceId,
@@ -286,13 +301,15 @@ const CreatePayment = async (req: express.Request, res: express.Response, next: 
 
             let totalAmount = orders.reduce((sum, order) => sum + parseFloat(String(order.totalAmount)), 0);
 
-            const investorId = String(orders[0]?.investorId);
-            let mfInvestmentAccount = await getInvestmentAccountByInvestorProfile(investorId);
+            const recordedInvestorId = String(orders[0]?.investorId);
+            const { executionInvestorId: batchPayExecId } = await resolveExecutionInvestor(String(orders[0]?.investorId));
+            const executingInvestorId = String(batchPayExecId);
+            let mfInvestmentAccount = await getInvestmentAccountByInvestorProfile(executingInvestorId);
             let bankAccount = await getBankAccountByMasterId(String(mfInvestmentAccount?.folioDefaults?.payoutBankAccount || ''));
 
             let payment = await createPayment({
                 uniqueBundleOrderId: orderId,
-                investorId: investorId,
+                investorId: recordedInvestorId,
                 bankAccountId: bankAccount?._id,
                 paymentMethod: paymentMethod,
                 amount: totalAmount,
@@ -352,7 +369,9 @@ const CreatePayment = async (req: express.Request, res: express.Response, next: 
 
         let transaction = await getTransactionById(String(transactionId));
 
-        let mfInvestmentAccount = await getInvestmentAccountByInvestorProfile(String(order.investorId));
+        const { executionInvestorId: singlePayExecId } = await resolveExecutionInvestor(String(order.investorId));
+        const executingInvestorIdSingle = String(singlePayExecId);
+        let mfInvestmentAccount = await getInvestmentAccountByInvestorProfile(executingInvestorIdSingle);
 
         let bankAccount = await getBankAccountByMasterId(String(mfInvestmentAccount?.folioDefaults?.payoutBankAccount || ''));
 
@@ -485,6 +504,8 @@ const CompleteLumpsumOrder = async (req: express.Request, res: express.Response,
                 await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS });
             }
 
+            scheduleReconcileRecordOnly(orders[0]?.investorId as any);
+
             return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, isOrderComplete: true });
         }
 
@@ -523,6 +544,7 @@ const CompleteLumpsumOrder = async (req: express.Request, res: express.Response,
         } catch (e: any) {
             logger.error('Error updating transaction or holdings for tx', { txId: String(transaction._id), error: e });
         }
+        scheduleReconcileRecordOnly(transaction?.investorId as any);
         return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, isOrderComplete: true });
     } catch (error: any) {
         logger.error('CompleteOrderAfterPayment error', error);

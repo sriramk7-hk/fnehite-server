@@ -13,6 +13,7 @@ import { updatePayment } from "../models/transactionmasters/paymentsmaster";
 import redisClient from "../utils/redis";
 import constants from "../constants";
 import { logger } from "../utils/logger";
+import { scheduleReconcileRecordOnly } from "../logic/record-only-reconcile";
 
 export const PURCHASE_EVENTS = {
     MF_PURCHASE_CREATED: "mf_purchase.created",
@@ -82,6 +83,8 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
             updateObj.isConsentUpdated = true
         }
         await updateOrderById(String(transaction.orderId), updateObj);
+
+        scheduleReconcileRecordOnly(transaction.investorId as any);
     }
 }
 

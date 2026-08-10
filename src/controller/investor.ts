@@ -10,6 +10,7 @@ import { getSchemeWiseReportsByMFInvestmentAccountIds } from "../models/investor
 import { SyncSchemeWiseReturns } from "../utils/investment/reports";
 import { sumSchemeMetrics, weightedXirr } from "../utils/investment/aggregations";
 import { CalculateProfileCompletion } from "../logic/investor-logic";
+import { maybeReconcileRecordOnlyMinor } from "../logic/record-only-reconcile";
 
 const preWarmSchemeWiseReturns = async (investorIds: string[]) => {
     await Promise.allSettled(
@@ -22,7 +23,21 @@ const GetInvestors = async (req: express.Request, res: express.Response, next: e
 
     let investors = await getInvestorProfilesByClientId(clientId)
 
-    await preWarmSchemeWiseReturns(investors.map((val: any) => val._id.toString()))
+    // For each record-only minor, reconcile from FP if past cooldown (see RECORD_ONLY_MINOR.RECONCILE_COOLDOWN_MS).
+    // Awaited so the response carries fresh KPIs. Never throws — one bad minor won't break the response.
+    await Promise.allSettled(
+        investors
+            .filter((v: any) => v.recordOnly)
+            .map((v: any) => maybeReconcileRecordOnlyMinor(String(v._id)))
+    )
+
+    // Re-fetch to pick up any updated Holdings / Transactions before transform.
+    investors = await getInvestorProfilesByClientId(clientId)
+
+    // Record-only minors have no FP investment account — skip their scheme-wise pre-warm to avoid noise.
+    await preWarmSchemeWiseReturns(
+        investors.filter((val: any) => !val.recordOnly).map((val: any) => val._id.toString())
+    )
 
     investors = await TransformUsersToInvestorProfiles(investors)
 
@@ -34,7 +49,9 @@ const GetStats = async (req: express.Request, res: express.Response, next: expre
 
     let investors = await getInvestorProfilesByClientId(clientId)
 
-    await preWarmSchemeWiseReturns(investors.map((val: any) => val._id.toString()))
+    await preWarmSchemeWiseReturns(
+        investors.filter((val: any) => !val.recordOnly).map((val: any) => val._id.toString())
+    )
 
     let investmountAccounts = await getInvestmentAccountsByInvestorProfileIds(investors.map((val: any) => val._id))
     let schemeWiseReports = await getSchemeWiseReportsByMFInvestmentAccountIds(investmountAccounts.map((val: any) => val._id))

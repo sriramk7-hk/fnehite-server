@@ -17,6 +17,8 @@ import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailma
 import fintechPrimitives from "../constants/fintech-primitives";
 import { allocateRedemptionAcrossFolios } from "../models/investormasters/holdingsmaster";
 import { getBankAccountById } from "../models/investormasters/bankaccountmaster";
+import { resolveExecutionInvestor } from "../logic/execution-investor";
+import { scheduleReconcileRecordOnly } from "../logic/record-only-reconcile";
 
 const CreateRedemption = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
@@ -30,25 +32,27 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
             return;
         }
 
-        const investor = await getProfileById(investorId);
         const fund = await getFundByISIN(isin);
-
-        if (!investor) return next(new AppError('Investor profile not found', HttpStatus.NOT_FOUND));
         if (!fund) return next(new AppError('Fund not found', HttpStatus.NOT_FOUND));
 
-        // Validate bankAccountId belongs to this investor if provided
+        const { recordedInvestor: investor, executionInvestor, recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
+
+        // Validate bankAccountId belongs to the executing investor (guardian for record-only minor, self otherwise).
+        // Minors have no bank of their own; payout must land in the guardian's account.
         if (bankAccountId) {
             const bankAccount = await getBankAccountById(bankAccountId);
-            if (!bankAccount || String(bankAccount.investorProfileId) !== String(investor._id)) {
+            if (!bankAccount || String(bankAccount.investorProfileId) !== executionInvestorId) {
                 return next(new AppError('Invalid bank account for this investor', HttpStatus.FORBIDDEN));
             }
         }
 
-        let folios = await allocateRedemptionAcrossFolios(String(investor._id), String(fund._id), amount)
+        // Allocate against holdings recorded under the minor (or self for adults).
+        let folios = await allocateRedemptionAcrossFolios(recordedInvestorId, String(fund._id), amount)
 
 
         const orderObj: any = {
             investorId: investor._id,
+            executedByInvestorId: executionInvestor._id,
             orderType: ORDER_TYPE.LUMPSUM,
             totalAmount: amount || 0,
             status: ORDER_STATUS.UNDER_REVIEW,
@@ -66,6 +70,7 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
         const txObj: any = {
             orderId: newOrder._id,
             investorId: investor._id,
+            executedByInvestorId: executionInvestor._id,
             fundId: fund._id,
             transactionType: TRANSACTION_TYPE.SELL,
             amount: amount || 0,
@@ -76,7 +81,8 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
         const newTx = await createTransaction(txObj);
         logger.info('Created local redemption transaction', { transactionId: String(newTx._id), orderId: String(newOrder._id) });
 
-        let investmentAccount = await getInvestmentAccountByInvestorProfile(String(investor?._id || ''));
+        // FP-side execution uses the guardian's mf_investment_account for record-only minors.
+        let investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
 
         const payload: any = {
             mf_investment_account: investmentAccount?.investaccountMasterId || "",
@@ -101,6 +107,8 @@ const CreateRedemption = async (req: express.Request, res: express.Response, nex
                     mfRedemptionOldReferenceId: oldExternalRedId
                 });
             }
+
+            scheduleReconcileRecordOnly(recordedInvestorId);
 
             return res.status(HttpStatus.CREATED).send({ message: 'Redemption order created', orderId: newOrder._id, transactionId: newTx._id });
         } catch (err: any) {
@@ -140,8 +148,10 @@ const CompleteRedemption = async (req: express.Request, res: express.Response, n
 
         try {
 
-            let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(String(tx?.investorId));
-            let emailMaster = await getOneEmailMasterByInvestorId(String(tx?.investorId));
+            const { executionInvestorId: redemptionExecId } = await resolveExecutionInvestor(String(tx?.investorId));
+            const contactInvestorId = String(redemptionExecId);
+            let phoneNumberMaster = await getOnePhoneNumberMasterByInvestorProfileId(contactInvestorId);
+            let emailMaster = await getOneEmailMasterByInvestorId(contactInvestorId);
 
             await updateMFRedemption({
                 id: tx.mfRedemptionReferenceId,
@@ -158,6 +168,8 @@ const CompleteRedemption = async (req: express.Request, res: express.Response, n
         } catch (e: any) {
             logger.error('Error updating redemption transaction or holdings for tx', { txId: String(tx._id), error: e });
         }
+
+        scheduleReconcileRecordOnly(tx?.investorId as any);
 
         return res.status(HttpStatus.OK).send({ message: 'Redemption completed and holdings updated' });
     } catch (error: any) {

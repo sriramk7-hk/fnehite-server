@@ -8,14 +8,20 @@ import { getOnePhoneNumberMasterByInvestorProfileId } from '../models/investorma
 import { getOneBankAccountByInvestorProfile } from '../models/investormasters/bankaccountmaster';
 import { getOneAddressByProfileId } from '../models/investormasters/addressmaster';
 import { updateMfInvestmentAccount } from '../utils/investment/mf-investment-accounts';
+import { resolveExecutionInvestor } from '../logic/execution-investor';
 
 export const CheckInvestorReadiness = async (req: Request, res: Response, next: NextFunction) => {
 	try {
-		const investorProfileId = req.headers.investorprofileid as string
+		const headerInvestorProfileId = req.headers.investorprofileid as string
 
-		if (!investorProfileId) {
+		if (!headerInvestorProfileId) {
 			return next(new AppError('Missing investorProfileId in user context', HttpStatus.BAD_REQUEST));
 		}
+
+		// For a record-only minor, readiness must be checked against the guardian's
+		// investment account (the FP-side account that will actually transact).
+		const { executionInvestorId } = await resolveExecutionInvestor(headerInvestorProfileId);
+		const investorProfileId = executionInvestorId;
 
 		let investmentAccount = await getInvestmentAccountByInvestorProfile(investorProfileId);
 		if (!investmentAccount) {

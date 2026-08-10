@@ -56,30 +56,40 @@ export const updateMemberById = async (_id: string, member: Record<string, any>)
     return _member
 }
 
+const emptyToUndefined = (v: unknown) => (v === '' ? undefined : v);
+const optionalString = () => z.preprocess(emptyToUndefined, z.string().optional());
+const optionalEmail = () => z.preprocess(emptyToUndefined, z.string().email('Please provide a valid email format.').optional());
+const optionalPhone = () => z.preprocess(emptyToUndefined, z.string().min(10, 'Please provide a valid mobile number.').optional());
+const optionalPan = () => z.preprocess(emptyToUndefined, z.string().min(10, 'Please provide a valid PAN number.').optional());
+const optionalAadhaar4 = () => z.preprocess(emptyToUndefined, z.string().length(4, 'Please provide the last four digits of your Aadhaar number.').optional());
+const optionalGender = () => z.preprocess(emptyToUndefined, z.string().refine((v) => Object.values(GENDER).includes(v as any), { message: 'Please provide a valid gender.' }).optional());
+
 export const CreateMemberValidateSchema = z.object({
     body: z.object({
         firstName: z.string().min(2, 'Please provide a valid first name.'),
         lastName: z.string().min(2, 'Please provide a valid last name.'),
-        email: z.string().email('Please provide a valid email format.'),
-        mobileNumber: z.string().min(10, 'Please provide a valid mobile number.'),
+        email: optionalEmail(),
+        mobileNumber: optionalPhone(),
         birthday: z.string().min(10, 'Please provide a valid birthday.'),
-        gender: z.string().refine((v) => Object.values(GENDER).includes(v as any), { message: 'Please provide a valid gender.' }),
-        pan: z.string().min(10, 'Please provide a valid PAN number.'),
-        aadhaarLastFour: z.string().length(4, 'Please provide the last four digits of your Aadhaar number.'),
-        emailVerificationToken: z.string().min(1, 'Please verify your email address.'),
-        mobileVerificationToken: z.string().min(1, 'Please verify your mobile number.'),
-        politicallyExposed: z.string().min(0, 'Please provide a valid politically exposed.'),
-        employmentStatus: z.string().min(0, 'Please provide a valid employment status.'),
-        occupation: z.string().min(0, 'Please provide a valid occupation.'),
-        wealthSource: z.string().min(0, 'Please provide a valid wealth source.'),
-        annualIncome: z.string().min(0, 'Please provide a valid annual income.'),
+        gender: optionalGender(),
+        pan: optionalPan(),
+        aadhaarLastFour: optionalAadhaar4(),
+        emailVerificationToken: optionalString(),
+        mobileVerificationToken: optionalString(),
+        recordOnly: z.boolean().optional(),
+        guardianInvestorProfileId: optionalString(),
+        politicallyExposed: optionalString(),
+        employmentStatus: optionalString(),
+        occupation: optionalString(),
+        wealthSource: optionalString(),
+        annualIncome: optionalString(),
         nominee: z.object({
-            name: z.string().min(0, 'Please provide a valid name.').optional(),
-            relationship: z.string().min(0, 'Please provide a valid relationship.').optional(),
-            dateOfBirth: z.string().min(0, 'Please provide a valid date of birth.').optional(),
-            pan: z.string().min(0, 'Please provide a valid PAN number.').optional(),
-            guardianName: z.string().min(0, 'Please provide a valid guardian name.').optional(),
-            guardianPan: z.string().min(0, 'Please provide a valid guardian PAN number.').optional(),
+            name: optionalString(),
+            relationship: optionalString(),
+            dateOfBirth: optionalString(),
+            pan: optionalString(),
+            guardianName: optionalString(),
+            guardianPan: optionalString(),
         }).optional(),
         address: z.object({
             addressLine1: z.string().min(2, 'Please provide a valid address line 1.'),
@@ -91,6 +101,21 @@ export const CreateMemberValidateSchema = z.object({
             postalCode: z.string().min(2, 'Please provide a valid postal code.'),
             natureOfAddress: z.string().optional(),
         }).optional()
+    }).superRefine((data, ctx) => {
+        if (data.recordOnly) {
+            if (!data.guardianInvestorProfileId) {
+                ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['guardianInvestorProfileId'], message: 'Please select a guardian for this minor.' });
+            }
+            return;
+        }
+        // KYC / FP flow — enforce the fields FP needs
+        if (!data.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['email'], message: 'Please provide a valid email format.' });
+        if (!data.mobileNumber) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['mobileNumber'], message: 'Please provide a valid mobile number.' });
+        if (!data.gender) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['gender'], message: 'Please provide a valid gender.' });
+        if (!data.pan) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pan'], message: 'Please provide a valid PAN number.' });
+        if (!data.aadhaarLastFour) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['aadhaarLastFour'], message: 'Please provide the last four digits of your Aadhaar number.' });
+        if (!data.emailVerificationToken) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['emailVerificationToken'], message: 'Please verify your email address.' });
+        if (!data.mobileVerificationToken) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['mobileVerificationToken'], message: 'Please verify your mobile number.' });
     }),
     query: z.object({}).optional(),
     params: z.object({}).optional(),

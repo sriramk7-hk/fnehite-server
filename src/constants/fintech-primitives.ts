@@ -10,7 +10,7 @@ const POST_BACK = "postback"
 const API_BASE_URL = `/${API}/${API_VERSION}`
 const WEBHOOKS_BASE_URL = `/${WEBHOOKS}/${API_VERSION}`
 const POST_BACK_BASE_URL = `/${POST_BACK}/${API_VERSION}`
-const FINTECH_PRIMITIVES_TARGET = constants.DEVELOPMENT
+const FINTECH_PRIMITIVES_TARGET = constants.PRODUCTION
 
 const SANDBOX_URL = "https://s.finprim.com"
 const PRODUCTION_URL = "https://api.fintechprimitives.com"

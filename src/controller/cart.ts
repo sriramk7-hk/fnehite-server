@@ -7,6 +7,7 @@ import { getFirstZodError } from "../utils/error-handler";
 import { CartLumpsumCheckoutSchema, CartSIPCheckoutSchema } from "../validators/cart";
 import { ProcessCartLumpsumCheckout, ProcessCartSIPCheckout } from "../logic/cart";
 import { CART_ERROR_MESSAGES } from "../constants/cart";
+import { scheduleReconcileRecordOnly } from "../logic/record-only-reconcile";
 
 /**
  * Cart checkout HTTP handlers. Both delegate to the pure logic layer in
@@ -27,6 +28,8 @@ const CheckoutCartLumpsum = async (req: express.Request, res: express.Response, 
         const ipAddress = (req.headers.client_ip as string) || "";
 
         const result = await ProcessCartLumpsumCheckout({ ...parsed.data, ipAddress });
+
+        scheduleReconcileRecordOnly((parsed.data as any).investorId);
 
         return res.status(HttpStatus.CREATED).send({
             status: constants.SUCCESS,
@@ -54,6 +57,8 @@ const CheckoutCartSIP = async (req: express.Request, res: express.Response, next
         const ipAddress = (req.headers.client_ip as string) || "";
 
         const result = await ProcessCartSIPCheckout({ ...parsed.data, ipAddress });
+
+        scheduleReconcileRecordOnly((parsed.data as any).investorId);
 
         return res.status(HttpStatus.CREATED).send({
             status: constants.SUCCESS,

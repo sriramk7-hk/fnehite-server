@@ -164,6 +164,7 @@ export const TransformSIPOrders = (plans: any, orders: any, transactions: any) =
             statusText: TRANSACTION_PLAN_LABELS[plan?.transactionPlanStatus] || plan?.transactionPlanStatus,
             status: plan?.transactionPlanStatus,
             isReviewCompleted: plan.transactionPlanStatus === TRANSACTION_PLAN_STATUS.REVIEW_COMPLETED ? true : false,
+            isConsentUpdated: !!plan?.isConsentUpdated,
             lastInstallmentDate: plan?.sipDetails.lastInstallmentDate,
             nextInstallmentDate: plan?.sipDetails.nextInstallmentDate,
             numberOfInstallments: plan?.sipDetails.totalInstallments,

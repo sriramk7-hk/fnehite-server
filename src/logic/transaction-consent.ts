@@ -10,6 +10,7 @@ import { getOnePhoneNumberMasterByInvestorProfileId } from "../models/investorma
 import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailmaster";
 import { getProfileById } from "../models/investormasters/investorprofilemaster";
 import { getMemberInfoById } from "../models/members";
+import { resolveExecutionInvestor } from "./execution-investor";
 import {
     createConsentRecord,
     getConsentRecordByConsentId,
@@ -99,17 +100,20 @@ export const resolveHoldersForTransaction = async (investorId: string): Promise<
         throw new AppError("Investor profile not found", HttpStatus.NOT_FOUND);
     }
 
-    const investmentAccount = await getInvestmentAccountByInvestorProfile(investorId);
-    const phoneRecord = await getOnePhoneNumberMasterByInvestorProfileId(investorId);
-    const emailRecord = await getOneEmailMasterByInvestorId(investorId);
+    // For a record-only minor, the holder authorising is the guardian — pull contacts + investment account from them.
+    const { executionInvestor, executionInvestorId } = await resolveExecutionInvestor(investorId);
+
+    const investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
+    const phoneRecord = await getOnePhoneNumberMasterByInvestorProfileId(executionInvestorId);
+    const emailRecord = await getOneEmailMasterByInvestorId(executionInvestorId);
 
     if (!phoneRecord?.phoneNumber && !emailRecord?.email) {
         throw new AppError("No contact details on file for holder", HttpStatus.PRECONDITION_FAILED);
     }
 
     const holder: HolderContact = {
-        holderId: String(investor._id),
-        investorProfileId: String(investor._id),
+        holderId: String(executionInvestor._id),
+        investorProfileId: String(executionInvestor._id),
         phoneNumber: phoneRecord?.phoneNumber,
         email: emailRecord?.email,
         isPrimary: true,

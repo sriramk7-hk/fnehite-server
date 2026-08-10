@@ -9,10 +9,13 @@ import members from "../members";
 const mongoose = DB.getInstance();
 
 const InvestorProfileSchema = new mongoose.Schema({
-    investorProfileId: { type: String, required: false, unique: true },
+    investorProfileId: { type: String, required: false, unique: true, sparse: true },
     investoryType: { type: String, required: false, default: INVESTOR_TYPE },
     taxStatus: { type: String, required: false, enum: Object.values(TAX_STATUS), default: TAX_STATUS.RESIDENT_INDIVIDUAL },
     isMinor: { type: Boolean, required: false, default: false },
+    recordOnly: { type: Boolean, required: false, default: false, index: true },
+    guardianInvestorProfileId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE, required: false, index: true },
+    lastReconciledAt: { type: Date, required: false },
     name: { type: String, required: true },
     dateOfBirth: { type: Date, required: true, set: (d: any) => d instanceof Date ? formatISODate(d) : d },
     userType: { type: String, enum: [constants.RELATIONAL_DB_NAMES.USERS, constants.RELATIONAL_DB_NAMES.MEMBERS], required: true },

@@ -11,6 +11,7 @@ import { getAllEmails } from "../models/investormasters/emailmaster";
 import { getAllPhoneNumbers } from "../models/investormasters/phonenumbermaster";
 import { sumSchemeMetrics, weightedXirr } from "../utils/investment/aggregations";
 import { resolveProfileImageKeys } from "../utils/media";
+import { computeRecordOnlyKPIs } from "./record-only-kpis";
 
 const TransformRawMandateData = (mandate: any) => {
     return {
@@ -38,6 +39,13 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
     let investmountAccounts = await getInvestmentAccountsByInvestorProfileIds(data.map((val: any) => val._id))
     let schemeWiseReports = await getSchemeWiseReportsByMFInvestmentAccountIds(investmountAccounts.map((val: any) => val._id))
     let profileImageMap = await resolveProfileImageKeys(data.map((val: any) => val.userInfo?.profileImage))
+
+    // Pre-compute locally-derived KPIs for any record-only minors (guardian's NAV × minor's units).
+    const recordOnlyIds = data.filter((v: any) => v.recordOnly).map((v: any) => String(v._id));
+    const recordOnlyKPIs = new Map<string, Awaited<ReturnType<typeof computeRecordOnlyKPIs>>>();
+    await Promise.all(recordOnlyIds.map(async (id: string) => {
+        recordOnlyKPIs.set(id, await computeRecordOnlyKPIs(id));
+    }));
 
     let investAccountMap = new Map()
     investmountAccounts.forEach((inv: any) => {
@@ -69,6 +77,17 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
         let { investedAmount, currentValue, unrealizedGain, absoluteReturn } = sumSchemeMetrics(schemes)
         let xirr = weightedXirr(schemes, (s: any) => s?.xirr, (s: any) => s?.currentValue)
 
+        if (val.recordOnly) {
+            const kpis = recordOnlyKPIs.get(String(val._id))?.aggregate;
+            if (kpis) {
+                investedAmount = kpis.investedAmount;
+                currentValue = kpis.currentValue;
+                unrealizedGain = kpis.unrealizedGain;
+                absoluteReturn = kpis.absoluteReturn;
+                xirr = kpis.xirr;
+            }
+        }
+
 
         return {
             ...userInfoObj,
@@ -87,6 +106,10 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
                 isPrimary: userAddresses.isPrimary,
             } : null,
             isMember: val.userType === constants.RELATIONAL_DB_NAMES.MEMBERS,
+            isMinor: Boolean(val.isMinor),
+            recordOnly: Boolean(val.recordOnly),
+            guardianInvestorProfileId: val.guardianInvestorProfileId ? String(val.guardianInvestorProfileId) : null,
+            guardianName: val.guardianName || null,
             emails: userEmails.map((email: any) => ({
                 id: email._id,
                 email: email.email,

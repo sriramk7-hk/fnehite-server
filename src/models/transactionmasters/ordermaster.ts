@@ -13,6 +13,7 @@ const ObjectId = mongoose.Types.ObjectId;
 
 const OrderSchema = new mongoose.Schema({
     investorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE },
+    executedByInvestorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE, required: false, index: true },
     orderType: { type: String, enum: Object.values(ORDER_TYPE) },
     bundleId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, default: null },
     uniqueBundleOrderId: { type: String },

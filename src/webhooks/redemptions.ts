@@ -7,6 +7,7 @@ import { getTransactionByMfPurchaseReferenceId, updateTransactionById, getTransa
 import fintechPrimitives from "../constants/fintech-primitives";
 import { ORDER_STATUS, TRANSACTION_STATUS } from "../enums/transaction";
 import { removeFromHolding } from "../models/investormasters/holdingsmaster";
+import { scheduleReconcileRecordOnly } from "../logic/record-only-reconcile";
 
 export const REDEMPTION_EVENTS = {
     MF_REDEMPTION_CREATED: "mf_redemption.created",
@@ -36,6 +37,8 @@ const handleRedemptionUpdate = async (redemptionId: string, redemptionObj: any) 
         await removeFromHolding(String(transaction.investorId), String(transaction.fundId), Number(transaction.amount), 0);
         await updateTransactionById(String(transaction._id), { status: TRANSACTION_STATUS.SUCCESS });
         await updateOrderById(String(transaction.orderId), updateObj);
+
+        scheduleReconcileRecordOnly(transaction.investorId as any);
     }
 }
 
