@@ -41,5 +41,9 @@
     "skipLibCheck": true,
     "moduleResolution": "nodenext"
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*", "src/**/*.ts", "src/**/*.d.ts"],
+
+  "ts-node": {
+    "files": true
+  }
 }
