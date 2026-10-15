@@ -1,8 +1,8 @@
-import { Request, Response, NextFunction } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import HttpStatus from 'http-status';
+import z from "zod";
 import constants from '../constants';
 import { logger } from './logger';
-import z from "zod"
 
 type AsyncRequestHandler = (
   req: Request,
@@ -10,7 +10,7 @@ type AsyncRequestHandler = (
   next: NextFunction
 ) => Promise<any>;
 
-const CatchAsync = (fn: AsyncRequestHandler) => 
+const CatchAsync = (fn: AsyncRequestHandler) =>
   (req: Request, res: Response, next: NextFunction) => {
     Promise.resolve(fn(req, res, next)).catch(next);
 };
@@ -26,7 +26,7 @@ class AppError extends Error {
 
     this.statusCode = statusCode;
     this.status = `${statusCode}`.startsWith('4') ? constants.FAIL : constants.ERROR;
-    this.isOperational = `${statusCode}`.startsWith('4') ? true : false;
+    this.isOperational = `${statusCode}`.startsWith('4') || statusCode === 503;
 
     Error.captureStackTrace(this, this.constructor);
   }
@@ -39,14 +39,14 @@ const GlobalErrorHandler = ( err: Error & Partial<AppError>,  req: Request, res:
   if (err.isOperational) {
     logger.error(`${constants.ERROR_TYPES.OPERATIONAL_ERROR} - ${err.message}`)
     return res.status(err.statusCode).send({ status: err.status, message: err.message });
-  } 
-  
+  }
+
   logger.error(`${constants.ERROR_TYPES.PROGRAMMING_ERROR} - ${err.stack}`)
-  
+
   if (process.env.NODE_ENV === constants.DEVELOPMENT) {
     return res.status(HttpStatus.INTERNAL_SERVER_ERROR).send({ status: constants.ERROR, message: err.message, error: err, stack: err.stack });
   }
-  
+
   return res.status(HttpStatus.INTERNAL_SERVER_ERROR).send({ status: constants.ERROR, message: 'Internal Error. Try Again some time later' });
 };
 
@@ -77,4 +77,4 @@ function getFirstZodError(err: z.ZodError): string {
 }
 
 
-export { CatchAsync, AppError, GlobalErrorHandler, parseZodToFieldArray, getFirstZodError };
+export { AppError,CatchAsync,getFirstZodError,GlobalErrorHandler,parseZodToFieldArray };

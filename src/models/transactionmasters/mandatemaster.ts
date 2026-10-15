@@ -1,13 +1,16 @@
-import DB from "../../utils/db";
-import paginate from "mongoose-paginate-v2"
+import paginate from "mongoose-paginate-v2";
 import constants from "../../constants";
 import { MANDATE_MAX_LIMIT, MANDATE_STATUS, MANDATE_TYPE } from "../../enums/transaction";
+import DB from "../../utils/db";
 
 const mongoose = DB.getInstance();
 const ObjectId = mongoose.Types.ObjectId;
 
 const mandateSchema = new mongoose.Schema({
     investorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE },
+    providerStatus: String,
+    lastVerifiedAt: Date,
+    authorizationUrl: String,
     mandateName: { type: String },
     bankAccountId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.BANK_ACCOUNTS },
     mandateType: { type: String, enum: Object.values(MANDATE_TYPE), default: MANDATE_TYPE.E_MANDATE },

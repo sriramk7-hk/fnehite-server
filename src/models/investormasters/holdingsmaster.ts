@@ -1,9 +1,9 @@
-import DB from "../../utils/db";
-import constants from "../../constants";
-import TransactionModel from "../transactionmasters/transactionmaster";
-import OrderModel from "../transactionmasters/ordermaster";
-import { AppError } from "../../utils/error-handler";
 import HttpStatus from "http-status";
+import constants from "../../constants";
+import DB from "../../utils/db";
+import { AppError } from "../../utils/error-handler";
+import OrderModel from "../transactionmasters/ordermaster";
+import TransactionModel from "../transactionmasters/transactionmaster";
 
 const mongoose = DB.getInstance();
 const ObjectId = mongoose.Types.ObjectId;
@@ -13,17 +13,21 @@ const HoldingsMasterSchema = new mongoose.Schema({
     fundId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, index: true },
     folios: [{
         folioNumber: { type: String },
+        purchaseEffect: String,
         amount: { type: Number }
     }],
+    appliedPurchaseEffects: { type: [String], default: [] },
     // Aggregated Data
     totalUnits: { type: Number, default: 0 },
     investedAmount: { type: Number, default: 0 }, // Sum of all BUY amounts - SELL amounts
     averageNav: { type: Number, default: 0 },
-    
-    
+
+
     lastUpdatedDate: Date,
 
 }, { timestamps: true })
+
+HoldingsMasterSchema.index({ investorId: 1, fundId: 1 }, { unique: true });
 
 const holdingsMasterModal = mongoose.model(constants.RELATIONAL_DB_NAMES.HOLDINGS, HoldingsMasterSchema);
 export default holdingsMasterModal;
@@ -60,7 +64,7 @@ export const removeFromHolding = async (investorId: string, fundId: string, amou
         const invested = (res.investedAmount ?? 0);
         const totalUnits = (res.totalUnits ?? 0);
         if (invested <= 0 && totalUnits <= 0) {
-            return await deleteHolding(investorId, fundId);
+            return res; // Retain effect markers after a full redemption to prevent replay credits.
         }
     }
 
@@ -85,14 +89,14 @@ export const getHoldingsByInvestorId = async (investorId: string) => {
 
 export const updateHoldingsFolio = async (fundId: string, investorId: string, folio: string, amount: number) => {
     let holdings = await holdingsMasterModal.findOneAndUpdate(
-        { fundId: DB.getObjectId(fundId), investorId: DB.getObjectId(investorId) }, 
-        { 
-            $push: { 
-                folios: { 
-                    folioNumber: folio, 
-                    amount: amount 
-                } 
-            } 
+        { fundId: DB.getObjectId(fundId), investorId: DB.getObjectId(investorId) },
+        {
+            $push: {
+                folios: {
+                    folioNumber: folio,
+                    amount: amount
+                }
+            }
         },
         { new: true, upsert: true }
     )
@@ -181,7 +185,7 @@ export async function allocateRedemptionAcrossFolios( investorId: string, fundId
 
     if (availableInFolio > 0) {
       const isLinked = await isFolioLinkedToGoal(folio.folioNumber || "", fundId, investorId);
-      
+
       if (isLinked) {
           continue; // skip trying to redeem from this folio as it's locked to a goal
       }

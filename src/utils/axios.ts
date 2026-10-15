@@ -1,8 +1,8 @@
-import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosResponse } from 'axios';
+import axios, { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { RedisClientType } from 'redis';
-import redisClient from './redis';
-import { logger } from './logger';
 import fintechPrimitives from '../constants/fintech-primitives';
+import { logger } from './logger';
+import redisClient from './redis';
 
 interface AuthResponse {
   access_token: string;
@@ -18,13 +18,14 @@ class FintechPrimitivesService {
   public client: AxiosInstance;
   private redis: RedisClientType;
   private readonly TOKEN_OBJ_KEY = fintechPrimitives.REDIS_CACHE_KEYS.TOKEN_OBJ_KEY;
-  
+
   // The "Lock": stores the active refresh promise
   private refreshTokenPromise: Promise<any | null> | null = null;
 
   constructor() {
     this.client = axios.create({
       baseURL: fintechPrimitives.BASE_URL,
+      timeout: 15000,
       headers: { 'x-tenant-id': process.env.FINTECH_PRIMITIVES_TENANT_ID, 'Content-Type': 'application/json' }
     });
 
@@ -95,7 +96,7 @@ class CybrillaPOAGateWayService {
   public client: AxiosInstance;
   private redis: RedisClientType;
   private readonly TOKEN_OBJ_KEY = fintechPrimitives.REDIS_CACHE_KEYS.POA_TOKEN_OBJ;
-  
+
   // The "Lock": stores the active refresh promise
   private refreshTokenPromise: Promise<any | null> | null = null;
 
@@ -172,4 +173,4 @@ class CybrillaPOAGateWayService {
 const FintechPrimitivesServiceClient = new FintechPrimitivesService().client
 const CybrillaPOAGateWayServiceClient = new CybrillaPOAGateWayService().client
 
-export { FintechPrimitivesServiceClient, CybrillaPOAGateWayServiceClient }
+export { CybrillaPOAGateWayServiceClient,FintechPrimitivesServiceClient };

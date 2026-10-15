@@ -1,15 +1,15 @@
 import constants from "../constants";
-import { logger } from "../utils/logger";
-import { resolveExecutionInvestor } from "./execution-investor";
+import { ORDER_STATUS, ORDER_TYPE, TRANSACTION_STATUS } from "../enums/transaction";
 import { getProfileById, updateProfileById } from "../models/investormasters/investorprofilemaster";
-import TransactionModel, { getTransactionsByInvestorId, updateTransactionById } from "../models/transactionmasters/transactionmaster";
 import OrderModel from "../models/transactionmasters/ordermaster";
-import HoldingsMasterModal from "../models/investormasters/holdingsmaster";
+import { getTransactionsByInvestorId } from "../models/transactionmasters/transactionmaster";
 import DB from "../utils/db";
 import { SyncSchemeWiseReturns } from "../utils/investment/reports";
+import { logger } from "../utils/logger";
 import { getMFOrder } from "../utils/purchases/mfpurchases";
 import { calibrateSIP } from "../utils/util";
-import { ORDER_STATUS, ORDER_TYPE, TRANSACTION_STATUS, TRANSACTION_TYPE } from "../enums/transaction";
+import { resolveExecutionInvestor } from "./execution-investor";
+import { applyPurchaseSnapshot } from './purchase-effects';
 
 // FP-side purchase states we've observed: under_review, pending, confirmed, submitted, successful, failed, cancelled, reversed.
 const mapFpStateToTxStatus = (fpState?: string): string => {
@@ -30,7 +30,7 @@ const num = (v: any): number => {
 /**
  * Pulls the latest state from FP for every lumpsum / SIP transaction belonging to
  * a record-only minor, updates local Transactions with units/nav/folio/status, syncs
- * SIP plans, and rebuilds Holdings from the reconciled Transactions.
+ * SIP plans, and applies replay-safe purchase effects to Holdings.
  *
  * All calls are best-effort — individual failures are logged and skipped so one bad
  * transaction doesn't block the rest. Safe to call repeatedly.
@@ -82,102 +82,13 @@ export async function reconcileRecordOnlyMinor(minorInvestorId: string): Promise
 
         try {
             const fp: any = await getMFOrder(refId);
-            const updates: Record<string, any> = {};
-
-            // Never regress local SUCCESS back to PENDING just because FP hasn't allotted yet.
-            // Only advance to a "harder" status: FP → FAILED / CANCELLED always applies; FP → SUCCESS
-            // only applies when local isn't already SUCCESS.
-            const fpStatus = mapFpStateToTxStatus(fp?.state);
-            if (fpStatus === TRANSACTION_STATUS.FAILED || fpStatus === TRANSACTION_STATUS.CANCELLED) {
-                updates.status = fpStatus;
-            } else if (fpStatus === TRANSACTION_STATUS.SUCCESS && tx.status !== TRANSACTION_STATUS.SUCCESS) {
-                updates.status = fpStatus;
-            }
-
-            if (fp?.allotted_units != null) updates.units = fp.allotted_units;
-            if (fp?.purchased_price != null) updates.nav = fp.purchased_price;
-            if (fp?.folio_number) updates.folioNumber = fp.folio_number;
-            if (fp?.allotted_nav_date) updates.allotmentDate = new Date(fp.allotted_nav_date);
-            if (Object.keys(updates).length > 0) {
-                await updateTransactionById(String(tx._id), updates);
-            }
+            await applyPurchaseSnapshot(fp);
         } catch (err) {
             logger.error(`reconcile: getMFOrder failed for ${refId}`, err);
         }
     }
 
-    // 4. Canonical Holdings rebuild from Transactions. addToHolding() only increments and
-    //    passes units=0 in several code paths — so incremental writes drift. Rebuild the
-    //    per-fund totals from the source of truth (Transactions).
-    try {
-        await rebuildHoldingsFromTransactions(minorInvestorId);
-    } catch (err) {
-        logger.error(`reconcile: Holdings rebuild failed for ${minorInvestorId}`, err);
-    }
-
     await updateProfileById(minorInvestorId, { lastReconciledAt: new Date() });
-}
-
-async function rebuildHoldingsFromTransactions(investorId: string) {
-    const investorObjectId = DB.getObjectId(investorId);
-    const successful = await TransactionModel.find({
-        investorId: investorObjectId,
-        status: TRANSACTION_STATUS.SUCCESS,
-    }).lean();
-
-    type Agg = { units: number; investedAmount: number; folios: Map<string, number> };
-    const perFund = new Map<string, Agg>();
-    for (const tx of successful) {
-        const fundId = String((tx as any).fundId);
-        if (!fundId || fundId === 'undefined' || fundId === 'null') continue;
-        const isBuy = (tx as any).transactionType === TRANSACTION_TYPE.BUY;
-        const sign = isBuy ? 1 : -1;
-        const u = num((tx as any).units);
-        const a = num((tx as any).amount);
-        const bucket = perFund.get(fundId) || { units: 0, investedAmount: 0, folios: new Map() };
-        bucket.units += sign * u;
-        bucket.investedAmount += sign * a;
-        const folio = (tx as any).folioNumber;
-        if (folio) bucket.folios.set(folio, (bucket.folios.get(folio) ?? 0) + sign * a);
-        perFund.set(fundId, bucket);
-    }
-
-    // Upsert per fund; delete net-zero rows.
-    const seenFundIds: any[] = [];
-    for (const [fundId, agg] of perFund.entries()) {
-        const fundObjectId = DB.getObjectId(fundId);
-        seenFundIds.push(fundObjectId);
-        const folios = Array.from(agg.folios.entries()).map(([folioNumber, amount]) => ({ folioNumber, amount }));
-        if (agg.units <= 0 && agg.investedAmount <= 0) {
-            await HoldingsMasterModal.deleteOne({ investorId: investorObjectId, fundId: fundObjectId });
-            continue;
-        }
-        await HoldingsMasterModal.updateOne(
-            { investorId: investorObjectId, fundId: fundObjectId },
-            {
-                $set: {
-                    investorId: investorObjectId,
-                    fundId: fundObjectId,
-                    totalUnits: agg.units,
-                    investedAmount: agg.investedAmount,
-                    folios,
-                    lastUpdatedDate: new Date(),
-                },
-            },
-            { upsert: true },
-        );
-    }
-
-    // Prune Holdings for funds the minor no longer has any successful transactions for —
-    // but ONLY when we actually have some successful transactions to compare against.
-    // Otherwise, this is a transient state (all txs still pending) and existing Holdings
-    // (added by webhooks) must be preserved.
-    if (seenFundIds.length > 0) {
-        await HoldingsMasterModal.deleteMany({
-            investorId: investorObjectId,
-            fundId: { $nin: seenFundIds },
-        });
-    }
 }
 
 /**

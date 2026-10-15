@@ -1,15 +1,10 @@
-import { formatISODate, calibrateSIP } from "../utils/util"
-import { updateOrderById, createOrder, getOrderById } from "../models/transactionmasters/ordermaster"
-import { TRANSACTION_PLAN_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, ORDER_STATUS_TEXT, TRANSACTION_PLAN_LABELS, ORDER_STATUS, PAYMENT_STATUS, ORDER_TYPE } from "../enums/transaction";
-import { createTransaction } from "../models/transactionmasters/transactionmaster";
-import { addDays, getDay, getMonth, getYear, isAfter, format, isEqual } from 'date-fns';
-import { SIP_FREQUENCY } from "../enums/funds";
-import { AppError } from "../utils/error-handler";
+import { addDays, format, getDay, getMonth, getYear, isAfter } from 'date-fns';
 import HttpStatus from 'http-status';
-import { addToHolding } from "../models/investormasters/holdingsmaster";
-import { logger } from "../utils/logger";
-import { generateSIPInstallment, updateMFOrder } from "../utils/purchases/mfpurchases";
+import { SIP_FREQUENCY } from "../enums/funds";
 import { GOAL_STATUS } from "../enums/investormasters";
+import { ORDER_STATUS, ORDER_STATUS_TEXT, ORDER_TYPE, PAYMENT_STATUS, TRANSACTION_PLAN_LABELS, TRANSACTION_PLAN_STATUS, TRANSACTION_TYPE } from "../enums/transaction";
+import { AppError } from "../utils/error-handler";
+import { formatISODate } from "../utils/util";
 
 /**
  * Calculates the next installment date for a SIP order.
@@ -161,7 +156,8 @@ export const TransformSIPOrders = (plans: any, orders: any, transactions: any) =
                 name: item?.fundId?.schemeName,
                 amount: parseFloat(item?.amount),
             })),
-            statusText: TRANSACTION_PLAN_LABELS[plan?.transactionPlanStatus] || plan?.transactionPlanStatus,
+            uniqueBundleOrderId: plan.uniqueBundleOrderId || null,
+            statusText: statusLabel(TRANSACTION_PLAN_LABELS, plan?.transactionPlanStatus) || plan?.transactionPlanStatus,
             status: plan?.transactionPlanStatus,
             isReviewCompleted: plan.transactionPlanStatus === TRANSACTION_PLAN_STATUS.REVIEW_COMPLETED ? true : false,
             isConsentUpdated: !!plan?.isConsentUpdated,
@@ -183,101 +179,6 @@ export const TransformSIPOrders = (plans: any, orders: any, transactions: any) =
     })
 }
 
-export const GenerateSIPInstallment = async (order: any) => {
-
-    try {
-        console.log(`Proc essing SIP Order ID: ${order._id}, Investor ID: ${order.investorId}, Current Installments Filled: ${order.sipDetails.filledInstallments}/${order.sipDetails.totalInstallments}`);
-        let nextInstallmentDateFromDBRaw = order.sipDetails.nextInstallmentDate;
-        let nextInstallmentDateFromDB = format(nextInstallmentDateFromDBRaw, 'yyyy-MM-dd');
-        const today = format(new Date(), 'yyyy-MM-dd');
-        let calculatedNextInstallmentDate = getNextInstallmentDate(
-            order.sipDetails.filledInstallments === 0 ? new Date() : order.sipDetails.lastInstallmentDate,
-            order.sipDetails.frequency, order.sipDetails.installmentDay);
-
-        console.log(`Calculated next installment date for Order ID: ${order._id} is ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')}`);
-
-        // If next installment is in the past, calibrate first
-        if (isAfter(today, nextInstallmentDateFromDB)) {
-            logger.info(`Next installment date ${nextInstallmentDateFromDB} is in the past for order ID: ${order._id}. Calibrating...`);
-            await calibrateSIP(order.mfPurchasePlanReferenceId);
-
-            // Reload order to get updated dates/installments
-            const updatedOrder = await getOrderById(String(order._id));
-            if (!updatedOrder) {
-                logger.error(`Could not reload order ${order._id} after calibration`);
-                return;
-            }
-            order = updatedOrder;
-            nextInstallmentDateFromDB = format(order.sipDetails.nextInstallmentDate, 'yyyy-MM-dd');
-
-            // Re-calculate based on updated order
-            calculatedNextInstallmentDate = getNextInstallmentDate(
-                order.sipDetails.filledInstallments === 0 ? new Date() : order.sipDetails.lastInstallmentDate,
-                order.sipDetails.frequency, order.sipDetails.installmentDay);
-        }
-
-        if (isAfter(nextInstallmentDateFromDB, today)) {
-            logger.warn(`Next installment date ${nextInstallmentDateFromDB} is in the future for order ID: ${order._id}. Skipping installment generation.`);
-            return;
-        }
-
-        if (isEqual(nextInstallmentDateFromDB, today)) {
-            let isAllInstallmentsFilled = order.sipDetails.filledInstallments + 1 >= order.sipDetails.totalInstallments;
-
-            let installment = await generateSIPInstallment({
-                plan: order?.mfPurchasePlanReferenceId
-            })
-
-            logger.info("Generated Installment", installment)
-
-            if (installment && installment?.id) {
-                await updateOrderById(order._id, {
-                    "sipDetails.lastInstallmentDate": order.sipDetails.nextInstallmentDate,
-                    "sipDetails.nextInstallmentDate": calculatedNextInstallmentDate,
-                    "sipDetails.filledInstallments": order.sipDetails.filledInstallments + 1,
-                    "sipDetails.isActive": isAllInstallmentsFilled ? false : true,
-                    transactionPlanStatus: isAllInstallmentsFilled ? TRANSACTION_PLAN_STATUS.COMPLETED : TRANSACTION_PLAN_STATUS.ACTIVE
-                });
-
-                let subOrder = await createOrder({
-                    investorId: order.investorId,
-                    orderType: ORDER_TYPE.LUMPSUM,
-                    totalAmount: installment?.amount,
-                    isSIPPlanOrder: true,
-                    sipPlanOrderId: order._id,
-                    status: installment?.state,
-                    items: order?.items
-                })
-
-                if (subOrder) {
-                    await createTransaction({
-                        orderId: subOrder._id,
-                        investorId: subOrder.investorId,
-                        fundId: subOrder.items?.[0]?.fundId,
-                        amount: subOrder.items?.[0]?.amount,
-                        transactionType: TRANSACTION_TYPE.BUY,
-                        status: TRANSACTION_STATUS.PENDING,
-                        mfPurchaseReferenceId: installment?.id,
-                        mfPurchaseOldReferenceId: installment?.old_id,
-                    })
-                }
-
-                await updateMFOrder({
-                    id: installment?.id,
-                    state: ORDER_STATUS.CONFIRMED
-                })
-            }
-
-        } else {
-            logger.warn(`Calculated next installment date ${format(calculatedNextInstallmentDate, 'yyyy-MM-dd')} does not match today's date for order ID: ${order._id}. Skipping installment generation.`);
-            return;
-        }
-    } catch (err: any) {
-
-    }
-
-}
-
 export const TransformPendingOrders = (orders: any, transactions: any) => {
 
     let processedOrders: any = []
@@ -294,7 +195,7 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                 const fundData = {
                     logo: item?.fundId?.amcId?.image,
                     fundName: item?.fundId?.schemeName || "Unknown Fund",
-                    status: ORDER_STATUS_TEXT[order.status] || order.status,
+                    status: statusLabel(ORDER_STATUS_TEXT, order.status) || order.status,
                     amount: parseFloat(String(order.totalAmount || 0))
                 };
 
@@ -313,7 +214,7 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                         fundName: order.bundleId?.schemeName || "Bundle Purchase",
                         fundId: order.bundleId?._id || order.bundleId,
                         amount: parseFloat(String(order.totalAmount || 0)),
-                        statusText: ORDER_STATUS_TEXT[order.status] || order.status,
+                        statusText: statusLabel(ORDER_STATUS_TEXT, order.status) || order.status,
                         orderStatus: order.status,
                         isConsentUpdated: !!order.isConsentUpdated,
                         isPending: order.status === ORDER_STATUS.PENDING,
@@ -336,7 +237,7 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
                     fundId: item?.fundId?._id,
                     logo: item?.fundId?.amcId?.image,
                     amount: parseFloat(String(item?.amount || order.totalAmount)),
-                    statusText: ORDER_STATUS_TEXT[order.status] || order.status,
+                    statusText: statusLabel(ORDER_STATUS_TEXT, order.status) || order.status,
                     status: order.status,
                     orderStatus: order.status,
                     isConsentUpdated: !!order.isConsentUpdated,
@@ -448,4 +349,7 @@ export const TransformGoalsOrders = (goals: any, orders: any) => {
     })
 
     return transformedGoals;
+}
+function statusLabel(labels: Readonly<Record<string, string>>, status: unknown): string | undefined {
+    return typeof status === 'string' ? labels[status] : undefined;
 }

@@ -32,7 +32,7 @@ const TRANSACTION_TYPE = {
     LUMPSUM: "lumpsum",
     WITHDRAWAL: "withdrawal",
     SIP: "sip"
-}
+} as const
 
 const SIP_FREQUENCY = {
     DAILY: "daily",
@@ -45,7 +45,7 @@ const SIP_FREQUENCY = {
     HALF_YEARLY: "half_yearly",
     YEARLY: "yearly",
     SPORADIC: "sporadic"
-}
+} as const
 
 const FUND_CATEGORY = {
     EQUITY: "equity",
@@ -81,3 +81,7 @@ const MUTUAL_FUNDS_ANALYTICS_TIMELINE = {
 }
 
 export { FUND_PACKAGE, FUND_CATEGORY, MUTUAL_FUNDS_ANALYTICS_TIMELINE, FUND_SUB_CATEGORY, FUND_TYPE, IDCW_OPTION, FUND_OPTION, TRANSACTION_TYPE, SIP_FREQUENCY }
+
+export const PURCHASE_TYPE = { LUMPSUM: TRANSACTION_TYPE.LUMPSUM, SIP: TRANSACTION_TYPE.SIP } as const;
+export type PurchaseType = (typeof PURCHASE_TYPE)[keyof typeof PURCHASE_TYPE];
+export type SipFrequency = (typeof SIP_FREQUENCY)[keyof typeof SIP_FREQUENCY];

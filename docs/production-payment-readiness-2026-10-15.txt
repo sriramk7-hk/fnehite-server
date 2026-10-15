@@ -1,0 +1,304 @@
+FINHITE production payment readiness review
+Reviewed: 15 October 2026
+Decision: NOT READY for real-money testing.
+
+Scope and evidence
+Reviewed the current working trees in fnehite-server and fnehite-mvp, including
+one-time purchases, cart/premade batches, SIP plans/installments, mandates, OTP
+consent, payment recovery, webhooks, PAN and bank pre-verification. Compared them
+with the official FP API and Cybrilla product documentation linked below.
+No live provider requests, messages, charges, database migrations, or runtime
+configuration changes were performed. Local .env checks reported presence/flags
+only; they do not establish what is configured on the deployed server.
+This report supersedes the readiness implications of payment-lifecycle-rollout.txt.
+
+Validation performed
+- Server isolated suite: 64/64 tests pass.
+- Server TypeScript: passes (tsc --noEmit).
+- Mobile TypeScript: fails with 37 diagnostics: 34 shared UI, 2 splash animation,
+  and 1 constants/auth.ts literal comparison. No payment-hook diagnostic appears.
+- Server bundling was not verified: esbuild cannot be resolved locally and is
+  not declared in package.json even though the build script invokes npx esbuild.
+  No package was downloaded for this audit.
+- Additional isolated executions of the actual TypeScript service reproduced:
+  1. A submitted SIP installment stored as LUMPSUM, with isSIPPlanOrder=true and
+     no local payment, receives allowedActions including pay.
+  2. Newest FAILED payment plus an older PENDING payment receives pay.
+  3. REJECTED payment plus submitted/consented order receives pay.
+  4. PAN verified + name/DOB mismatch + failed KYC readiness writes
+     isPANVerified=true, and the parser drops readiness.status.
+- All reproductions used synthetic fixtures, mocked database/provider access,
+  and the existing tests/load-typescript.cjs isolation loader.
+- Existing tests do not cover actual MongoDB concurrency, production provider
+  sequencing, physical device redirects, real OTP delivery, or debit/allotment.
+  The test named mandate-backed installments never open the one-time payment
+  gateway uses a SIP PLAN fixture, not the LUMPSUM installment created by code.
+
+RELEASE BLOCKERS
+
+1. P0: Production target still selects sandbox; webhook verification disabled.
+   src/constants/fintech-primitives.ts:9,15,21,22,24,29
+   Both branches of BASE_URL and POA_BASE_URL resolve to sandbox, while callbacks
+   select api.finhite.com. PRODUCTION_URL is unused. VERIFY_WEBHOOK_SIGNATURE is
+   false. The local .env has no FP_HMAC_KEY. Merely adding live credentials does
+   not make this a consistent production setup.
+   Fix: explicit validated environment configuration, independently configured
+   POA API/auth endpoints, separate database/provider identities and environment-
+   scoped token caches. Fail startup for inconsistent production config or missing
+   signing key. Keep signature verification mandatory in production.
+   FP documents its live URL as https://api.fintechprimitives.com [1]. POA's
+   additional API page publishes sandbox URLs and says separate credentials are
+   required [2]; obtain the production POA endpoints from Cybrilla, do not guess.
+
+2. P0: Cybrilla purchase confirmation happens after collection, causing a stall.
+   src/logic/payment-lifecycle.ts:183
+   src/worker/payment-reconcile.ts:91-100
+   src/controller/mfPurchase.ts:297 (compatibility completion endpoint)
+   fnehite-mvp/hooks/use-payment-flow.ts:84-92
+   Payment creation returns the token URL immediately. Consent updates contain
+   consent only. The worker confirms a pending purchase only if collected=true;
+   the completion endpoint only fetches a snapshot. No pre-checkout confirmation
+   stage exists. This affects single purchases, carts and premade portfolios.
+   FP requires ONDC confirmation before using the token URL [3]. Its gateway
+   overview creates payment before confirmation [4], while its retry-enabled
+   flow confirms/submits before payment creation [5]. Neither supports waiting
+   for collection before confirmation. Confirm which ordering is enabled for
+   this production tenant; implement it explicitly with durable recovery.
+   For batches, use the documented batch confirmation operation and verify each
+   member reaches an actionable state before launching checkout.
+
+3. P0: SIP installment collection is missing locally; a second payment is offered.
+   src/logic/payment-events.ts:64-68
+   src/logic/purchase-effects.ts:14-31
+   src/logic/payment-lifecycle.ts:108-112
+   src/worker/payment-reconcile.ts:125-139
+   The event handler requires a pre-existing PaymentModel record. Automatic SIP
+   recovery creates only Order/Transaction records, not the corresponding payment.
+   Provider-created payment events therefore retry indefinitely. Installments are
+   LUMPSUM orders, and paymentSnapshot only recognizes orderType=SIP as recurring.
+   With no local payment, a submitted installment can offer/create manual payment
+   without first checking an existing automatic collection (reproduced locally).
+   This is an application duplicate-payment risk; no real duplicate debit was run.
+   Fix: recover provider-created payments from authoritative payment ID/order IDs,
+   validate account/bank/amount, link to installment and mandate, and explicitly
+   distinguish plan registration, automatic installment and manual retry. Never
+   permit another collection until every provider attempt is reconciled.
+
+4. P1: PAN/bank verification is asynchronous but has no completion workflow.
+   src/logic/preverification.ts:43-79
+   src/utils/preverification.ts:55-122
+   src/enums/verification.ts:1
+   fnehite-mvp/hooks/useVerify.ts:40-58
+   A create/get response is immediately flattened into success/false booleans.
+   There is no scheduled verification poller or pre_verification event handler.
+   The accepted state is absent from VERIFICATION_STATUS. A request accepted for
+   processing can be shown as failed and remain stale until another user action.
+   Completed requests with failed individual checks are reused because only the
+   top-level FAILED status triggers a new request. Thus retrying an upstream or
+   bank failure can fetch the same failed result forever.
+   Fix: persist accepted/completed separately from component outcomes, return a
+   pending UI state, reconcile in background, and classify retryable component
+   failures. Add typed provider schemas and enum constants. See [6].
+
+5. P1: Identity verification results are not bound to the current identity.
+   src/router/preverification.ts:6
+   src/controller/preverification.ts:9
+   src/logic/preverification.ts:35-43
+   src/models/verificationtransaction.ts:55
+   src/utils/preverification.ts:124-150
+   JWT authentication exists, but this route does not check that the caller owns
+   investorProfileId. It accepts PAN/name/DOB/account input from the request and
+   applies results to that profile. PAN success alone sets isPANVerified despite
+   failed name/DOB (reproduced). Readiness is not stored as a status or mapped to
+   isKycVerified. Reuse keys omit name, DOB and IFSC; bank updates match account
+   number without IFSC; results are not conditional on unchanged profile data.
+   Missing PAN nodes also produce false and can overwrite existing verification.
+   Fix: authorize the investor, derive saved identity/bank details server-side,
+   fingerprint all verification inputs, ignore stale results, require the full
+   intended PAN/name/DOB result, track readiness separately, and stop swallowing
+   database write failures. The existing CheckInvestorReadiness middleware checks
+   folio-default presence only, not these verification outcomes. Cybrilla still
+   reviews orders, but local green verification flags cannot be trusted.
+
+6. P1: Retry safety considers the selected attempt, not all attempts.
+   src/logic/payment-lifecycle.ts:103-123
+   Latest failure with older pending still offers pay (reproduced). REJECTED is
+   collapsed into failed and can also offer pay. paidAt is only set for received
+   states, so a first observed failure with a non-null debit_confirmed_at can lack
+   the local debit history needed to block re-payment. Retry eligibility also uses
+   allReviewed, which includes pending/confirmed/successful, rather than a precise
+   gateway-specific set of actionable orders.
+   Fix: reconcile ALL attempts; preserve debit evidence independently of current
+   status; prohibit a new payment if any attempt is pending, successful, unknown,
+   late-authorized or refund-related. Use the provider-specific retry contract [5].
+
+7. P1: Some timeout and resume paths have no automated exit.
+   src/middleware/payment-idempotency.ts:21-39
+   src/logic/payment-lifecycle.ts:168-203
+   src/logic/provider-recovery.ts:54-57
+   fnehite-mvp/api/payment-lifecycle.ts:23-29
+   The HTTP idempotency operation and internal payment operation are separate.
+   A 503 makes the HTTP operation uncertain; client retains the same key. Worker
+   recovery may repair the payment, but does not complete that HTTP operation.
+   Reusing the key can then keep returning 409, even when payment data is repaired.
+   src/controller/mandate.ts:111-120 adds a permanent mandate-auth lock without
+   journaling/recovering authorization response. A lost response leaves no URL and
+   blocks further authorization. A stored authorization URL is returned indefinitely.
+   Fix: explicitly link HTTP operation to domain attempt, reconstruct its result,
+   journal mandate authorization IDs/results, and implement safe retry/recovery.
+   Also track checkout expiry. The app currently offers any stored pending URL
+   without expiry handling; FP documents single-use/15-minute token validity [3].
+   URL expiry alone must never be treated as proof that no debit happened.
+
+8. P1: Cart/bundle expansion exceeds provider batch limits.
+   src/constants/cart.ts:19-22 permits 20 source items.
+   src/logic/cart.ts:11-25 expands each bundle into more funds.
+   src/logic/batch-checkout.ts:58-103 sends the complete expanded array.
+   FP documents a maximum of 10 purchase orders per batch [1]. There is no expanded
+   count guard. A provider validation error is flattened to a generic exception
+   and group marked UNCERTAIN, so a definitely rejected request may stay stuck.
+   Fix: validate expanded constituent count before any provider call; preserve
+   provider error classification. Reject oversized selections with a clear message
+   or design explicitly separate checkouts; do not silently split bank debits.
+   Verify partial-selection acceptance with the live ONDC batch contract [4].
+
+9. P1: Cancelling a SIP created through a batch resolves the wrong ID.
+   src/middleware/payment-access.ts:25-32
+   src/router/mutual-funds.ts:46
+   src/controller/mfPurchasePlan.ts:150
+   PaymentAccess rewrites every constituent orderId to uniqueBundleOrderId,
+   including /sip/cancel/:orderId. CancelSIP then calls getOrderById with the group
+   reference instead of the individual plan's ObjectId. This prevents cancelling
+   an individual cart/premade SIP via that route.
+   Fix: separate ownership checks from checkout normalization. Only group checkout
+   actions should normalize; cancellation must preserve the authorized plan ID.
+
+10. P1: OTP transport and contact selection are not production-ready locally.
+    src/utils/sms-sender.ts:17-23
+    src/utils/otp-code.ts:6-9
+    src/logic/transaction-consent.ts:106-108,156
+    src/models/investormasters/phonenumbermaster.ts:40-43
+    src/models/investormasters/emailmaster.ts:39-42
+    SMS_LOG_ONLY defaults true and is enabled in local .env; FAST2SMS_API_KEY is
+    absent. Logging resolves successfully, so consent can claim phoneDelivered
+    although no SMS was sent (including when email delivery failed). OTPs are
+    printed and generated using Math.random. Contact helpers select an arbitrary
+    matching contact, not the MF account's folio-default/folio contact.
+    Fix: explicit production transport validation, no success for log-only sends,
+    cryptographic OTP generation, atomic attempt limits/rate limiting, and contact
+    resolution from the actual transaction account. Validate email delivery too.
+    Consent destination must match the applicable folio/default contact [1].
+
+11. P1: Sensitive values are logged by provider clients.
+    src/utils/axios.ts:119 logs the complete POA token object per request.
+    src/utils/preverification.ts:33,96 logs PAN/name/DOB/bank data.
+    Remove these logs and redact provider errors that can contain request headers
+    or bodies. Scope Redis auth keys by environment/tenant. Configure auth/POA
+    timeouts and fail closed on missing token rather than sending unauthenticated
+    requests after a swallowed refresh error. If live tokens already reached
+    shared logs, review their exposure and revoke affected tokens as appropriate.
+
+12. P1: Deployment/ledger prerequisites remain unverified.
+    src/logic/purchase-effects.ts:34-35 rejects historical records lacking
+    effectsManaged. Required unique indexes/ledger markers are documented in
+    docs/payment-lifecycle-rollout.txt and scripts/payment-lifecycle-migration.cjs.
+    No migration, deployed DB inspection, callback delivery or worker health check
+    was performed. Verify historical effects against provider and balances before
+    enabling replay; test migration on a staging copy first.
+    src/scripts/init-webhooks.ts:18-22 logs success before calling FP and suppresses
+    registration errors. That output cannot prove subscriptions are active. The
+    script also runs on import, so keep it out of read-only checks. Payment event
+    registration omits payment.updated; pre-verification events are absent.
+    Fix: explicit idempotent registration with post-read verification, accurate
+    failures, backlog alerts and recovery tooling. Confirm signature verification
+    through the deployed ingress with the correct tenant secret [7].
+
+OTHER GAPS TO CLOSE / CONFIRM
+- Mobile always sends UPI (hooks/use-payment-flow.ts:84); it does not expose the
+  backend's NETBANKING option. End-to-end netbanking support is not established.
+- No custom UPI URI handling: payment model/snapshot do not persist upi.uri and
+  event registration lacks payment.updated. If production uses the URI flow,
+  a response with null token_url leaves no launch action. Hosted checkout and
+  native UPI handoff must be tested on Android and iOS [8].
+- Production cart capability depends on the selected route. ONDC supports batches
+  [4], while direct BillDesk V2 has different cart limitations [9]. Do not apply
+  generic BillDesk restrictions to ONDC without confirming the tenant setup.
+- SIP enums/validators allow frequencies beyond the Cybrilla-supported set;
+  installmentDay permits 29-31; amount validation passes if matching fund
+  thresholds are absent. Gate by live gateway/fund capabilities [10][11].
+- PAN DOB values are forwarded without normalizing Date/ISO inputs to calendar
+  dates. Bank type is always savings; reject unsupported account types explicitly
+  or implement the matching verification flow [6].
+- Mandate checks before SIP creation use local active status; worker fallback
+  only refreshes pending_auth mandates. A missed cancellation event can leave
+  local eligibility stale. Refresh before use and reconcile active mandates too.
+- Purchase/plan/verification provider DTOs still use any. Central enum parity
+  tests protect finite wire values, but do not validate provider JSON at runtime.
+- Fixed worker limits and some unrotated retry lists can starve newer work behind
+  permanently unresolved items. Add queue-age alerts, fair scheduling and audited
+  operator recovery. Validate lease expiry and financial effects with real Mongo.
+- Check current nomination/opt-out requirements with the production tenant.
+  The inspected payment workflow has no folio-creation opt-out completion stage;
+  this audit does not certify the wider onboarding/compliance feature set.
+
+FLOW VERDICT
+Single one-time purchase: BLOCKED (configuration, confirmation sequence, retries).
+Single-item cart: BLOCKED (same sequence plus batch review/normalization checks).
+Multi-fund cart / premade: BLOCKED (sequence, expanded size, partial batch contract).
+SIP setup: LOCAL PATH EXISTS; not cleared (mandate timeout, OTP/contact/config).
+Cart/premade SIP: NOT CLEARED (above plus child cancellation).
+Automatic SIP installments: BLOCKED (payment recovery and unsafe manual-pay action).
+Browser closed/app background: LOCAL RECOVERY TESTS PASS; live flow still blocked.
+Failure/reordered/duplicate webhooks: EXISTING-RECORD TESTS PASS; signatures disabled
+and provider-generated installment/pre-verification cases remain incomplete.
+PAN/bank: BLOCKED (asynchrony, ownership, stale results, identity interpretation).
+
+IMPLEMENTATION ORDER AND ACCEPTANCE TESTS
+A. Environment/security: typed config, validated production endpoints, HMAC,
+   isolated token caches/data, redact logs, real OTP transport and contact binding.
+B. Provider contract/state machine: confirm before checkout; typed distinction
+   between plans/installments/collection attempts; recover provider payments;
+   gate new debits across all attempts; connect HTTP idempotency to durable work.
+C. Verification: authorized immutable input snapshots, accepted/completed and
+   component states, readiness, scheduled/event reconciliation, correct retries.
+D. Batch/mandate UX: expanded size/capabilities, immutable partial selection,
+   individual SIP cancellation, mandate recovery, expired checkout handling.
+E. Add targeted contract and Mongo integration tests; repair mobile build/type
+   checks; then use an isolated sandbox on physical Android/iOS. Verify:
+   - close checkout before/after debit; kill/relaunch app; offline/reconnect;
+   - double tap/two clients; timeout before response; restart after provider commit;
+   - webhook before local save, missing/duplicate/out-of-order/failure/reversal;
+   - new failed attempt with older pending/successful; debit-confirmed failure;
+   - automatic SIP payment absent locally, failed installment and safe retry;
+   - 1/10/11+ expanded funds, partial/all review failure and local-save failure;
+   - expired URL; expired OTP; missing delivery; changed primary contact;
+   - accepted verification, component mismatch, upstream error, changed IFSC/PAN;
+   - cross-user profile attempts; edited identity while verification is pending;
+   - per-child SIP cancellation; mandate rejection/cancellation and lost auth URL;
+   - historical replay and crash between holdings and goal writes.
+F. After fixes and provider confirmation, perform a deliberately small supervised
+   live test per enabled flow using valid fund minimums. Reconcile payment IDs,
+   bank debit, order/allotment, holdings and refunds before expanding testing.
+   Do not use sandbox simulation data or failure-trigger amounts in production.
+
+OFFICIAL REFERENCES (read 15 October 2026)
+[1] https://fintechprimitives.com/docs/api/
+[2] https://poa.cybrilla.com/docs/additional-apis
+    https://poa.cybrilla.com/docs/additional-apis/authn
+[3] https://docs.fintechprimitives.com/payments/payments-via-Netbanking-UPI/
+[4] https://docs.fintechprimitives.com/fp-cybrillapoa-gateway/overview/
+[5] https://docs.fintechprimitives.com/fp-cybrillapoa-gateway/payment-retry
+[6] https://poa.cybrilla.com/docs/additional-apis/pre-verifications
+[7] https://docs.fintechprimitives.com/upcoming/beta/webhook-implementation/
+[8] https://docs.fintechprimitives.com/fp-cybrillapoa-gateway/custom-checkout
+    https://docs.fintechprimitives.com/payments/Billdesk-Intent-flow/
+[9] https://docs.fintechprimitives.com/going-live/signing-up-with-billdesk/
+[10] https://docs.fintechprimitives.com/fp-cybrillapoa-gateway/capabilities
+[11] https://docs.fintechprimitives.com/fp-cybrillapoa-gateway/usecase-monthly-sips
+[12] https://docs.fintechprimitives.com/fp-cybrillapoa-gateway/mandate-payments-usecases
+
+Documentation caveat: public Cybrilla pages differ in their descriptions of
+payment/confirmation ordering, supported capabilities and combined first SIP
+installments. The precise production tenant contract must be confirmed with FP;
+credentials alone do not prove these features are enabled. The definite code
+blockers above exist independently of those tenant-specific questions.

@@ -1,13 +1,12 @@
 import express from "express";
 import HttpStatus from "http-status";
 import constants from "../constants";
-import { logger } from "../utils/logger";
-import { AppError } from "../utils/error-handler";
-import { getFirstZodError } from "../utils/error-handler";
-import { CartLumpsumCheckoutSchema, CartSIPCheckoutSchema } from "../validators/cart";
-import { ProcessCartLumpsumCheckout, ProcessCartSIPCheckout } from "../logic/cart";
 import { CART_ERROR_MESSAGES } from "../constants/cart";
+import { ProcessCartLumpsumCheckout, ProcessCartSIPCheckout } from "../logic/cart";
 import { scheduleReconcileRecordOnly } from "../logic/record-only-reconcile";
+import { AppError, getFirstZodError } from "../utils/error-handler";
+import { logger } from "../utils/logger";
+import { CartLumpsumCheckoutSchema, CartSIPCheckoutSchema } from "../validators/cart";
 
 /**
  * Cart checkout HTTP handlers. Both delegate to the pure logic layer in
@@ -33,11 +32,10 @@ const CheckoutCartLumpsum = async (req: express.Request, res: express.Response, 
 
         return res.status(HttpStatus.CREATED).send({
             status: constants.SUCCESS,
-            uniqueBundleOrderId: result.uniqueBundleOrderId,
-            successCount: result.successCount,
-            failedItems: result.failedItems
+            ...result
         });
     } catch (error: any) {
+        if (error instanceof AppError) return next(error);
         logger.error("CheckoutCartLumpsum error", error);
         const known = Object.values(CART_ERROR_MESSAGES) as string[];
         if (known.includes(error?.message)) {
@@ -62,11 +60,10 @@ const CheckoutCartSIP = async (req: express.Request, res: express.Response, next
 
         return res.status(HttpStatus.CREATED).send({
             status: constants.SUCCESS,
-            uniqueBundleOrderId: result.uniqueBundleOrderId,
-            successCount: result.successCount,
-            failedItems: result.failedItems
+            ...result
         });
     } catch (error: any) {
+        if (error instanceof AppError) return next(error);
         logger.error("CheckoutCartSIP error", error);
         const known = Object.values(CART_ERROR_MESSAGES) as string[];
         if (known.includes(error?.message)) {
@@ -76,4 +73,4 @@ const CheckoutCartSIP = async (req: express.Request, res: express.Response, next
     }
 };
 
-export { CheckoutCartLumpsum, CheckoutCartSIP };
+export { CheckoutCartLumpsum,CheckoutCartSIP };

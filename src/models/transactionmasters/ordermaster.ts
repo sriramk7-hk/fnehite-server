@@ -1,12 +1,11 @@
-import DB from "../../utils/db";
-import paginate from "mongoose-paginate-v2"
+import paginate from "mongoose-paginate-v2";
 import constants from "../../constants";
-import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_PLAN_STATUS } from "../../enums/transaction";
-import { SIP_FREQUENCY } from "../../enums/funds";
-import { getTransactionsByOrderIds } from "./transactionmaster";
-import { increaseGoalCurrentAmount, decreaseGoalCurrentAmount } from "../investormasters/goalmaster";
-import { BUNDLE_ORDER_ID_PREFIX } from "../../constants/funds";
 import { isBatchedOrderId } from "../../constants/cart";
+import { SIP_FREQUENCY } from "../../enums/funds";
+import { ORDER_STATUS, ORDER_TYPE, TRANSACTION_PLAN_STATUS } from "../../enums/transaction";
+import DB from "../../utils/db";
+import GoalModel from "../investormasters/goalmaster";
+import { getTransactionsByOrderIds } from "./transactionmaster";
 
 const mongoose = DB.getInstance();
 const ObjectId = mongoose.Types.ObjectId;
@@ -16,6 +15,9 @@ const OrderSchema = new mongoose.Schema({
     executedByInvestorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE, required: false, index: true },
     orderType: { type: String, enum: Object.values(ORDER_TYPE) },
     bundleId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, default: null },
+    retryEligible: { type: Boolean, default: false },
+    providerPurchaseId: { type: String, unique: true, sparse: true },
+    sourceItemId: String,
     uniqueBundleOrderId: { type: String },
     totalAmount: { type: mongoose.Schema.Types.Decimal128 },
     status: { type: String, enum: Object.values(ORDER_STATUS) },
@@ -24,10 +26,11 @@ const OrderSchema = new mongoose.Schema({
     goalId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.GOALS, default: null },
     isConsentUpdated: { type: Boolean, default: false },
     errorCode: { type: String, default: null },
-    mfPurchasePlanReferenceId: { type: String },
+    mfPurchasePlanReferenceId: { type: String, unique: true, sparse: true },
     isSIPPlanOrder: { type: Boolean },
     sipPlanOrderId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.ORDERS },
     sipDetails: {
+        autoGenerateInstallments: Boolean,
         frequency: { type: String, enum: Object.values(SIP_FREQUENCY) },
         installmentDay: { type: Number },
         startDate: { type: Date },
@@ -142,29 +145,35 @@ export const assignGoalToOrders = async (orderIds: string[], goalId: string) => 
 
     const orderIdObjs = resolvedOrderIds.map(id => DB.getObjectId(id));
     const orders = await OrderModel.find({ _id: { $in: orderIdObjs } });
-    let amountToIncrement = 0;
+    const creditOrders: any[] = [];
 
-    console.log(orders)
+
 
     for (const order of orders) {
         if (order.orderType === ORDER_TYPE.SIP) {
             const childOrders = await OrderModel.find({ sipPlanOrderId: order._id, status: ORDER_STATUS.SUCCESSFUL });
             for (const child of childOrders) {
                 if (child.totalAmount) {
-                    amountToIncrement += parseFloat(child.totalAmount.toString());
+                    creditOrders.push(child._id);
                 }
             }
         } else {
             if (order.status === ORDER_STATUS.SUCCESSFUL && order.totalAmount) {
-                amountToIncrement += parseFloat(order.totalAmount.toString());
+                creditOrders.push(order._id);
             }
         }
     }
 
     const updateResult = await OrderModel.updateMany({ _id: { $in: orderIdObjs } }, { goalId: goalIdObj, isLinkedToGoal: true });
 
-    if (amountToIncrement > 0) {
-        await increaseGoalCurrentAmount(goalId, amountToIncrement);
+    const credits = await getTransactionsByOrderIds(creditOrders.map(String));
+    for (const tx of credits) {
+        if (!tx.mfPurchaseReferenceId) continue;
+        const key = `purchase:${tx.mfPurchaseReferenceId}`;
+        await GoalModel.updateOne({ _id: goalIdObj, appliedPurchaseEffects: { $ne: key } }, {
+            $inc: { currentAmount: Number(tx.amount) }, $addToSet: { appliedPurchaseEffects: key },
+        });
+        await GoalModel.updateOne({ _id: goalIdObj }, { $pull: { appliedPurchaseEffects: `${key}:detached` } });
     }
 
     return updateResult;
@@ -186,27 +195,35 @@ export const unassignOrdersFromGoal = async (orderIds: string[], goalId: string,
 
     const orderIdObjs = resolvedOrderIds.map(id => DB.getObjectId(id));
     const orders = await OrderModel.find({ _id: { $in: orderIdObjs }, goalId: goalIdObj });
-    let amountToDecrement = 0;
+    const debitOrders: any[] = [];
 
     for (const order of orders) {
         if (order.orderType === ORDER_TYPE.SIP) {
             const childOrders = await OrderModel.find({ sipPlanOrderId: order._id, status: ORDER_STATUS.SUCCESSFUL });
             for (const child of childOrders) {
                 if (child.totalAmount) {
-                    amountToDecrement += parseFloat(child.totalAmount.toString());
+                    debitOrders.push(child._id);
                 }
             }
         } else {
             if (order.status === ORDER_STATUS.SUCCESSFUL && order.totalAmount) {
-                amountToDecrement += parseFloat(order.totalAmount.toString());
+                debitOrders.push(order._id);
             }
         }
     }
 
     const updateResult = await OrderModel.updateMany({ _id: { $in: orderIdObjs }, goalId: goalIdObj }, { goalId: null, isLinkedToGoal: false });
 
-    if (shouldDecrementAmount && amountToDecrement > 0) {
-        await decreaseGoalCurrentAmount(goalId, amountToDecrement);
+    const debits = await getTransactionsByOrderIds(debitOrders.map(String));
+    for (const tx of debits) {
+        if (!tx.mfPurchaseReferenceId) continue;
+        const key = `purchase:${tx.mfPurchaseReferenceId}`;
+        // A detached marker also prevents a delayed purchase snapshot from re-crediting this goal.
+        await GoalModel.updateOne({ _id: goalIdObj }, { $addToSet: { appliedPurchaseEffects: `${key}:detached` } });
+        await GoalModel.updateOne({ _id: goalIdObj, appliedPurchaseEffects: key }, {
+            ...(shouldDecrementAmount ? { $inc: { currentAmount: -Number(tx.amount) } } : {}),
+            $pull: { appliedPurchaseEffects: key },
+        });
     }
 
     return updateResult;

@@ -1,0 +1,121 @@
+Payment lifecycle implementation and release checks
+
+Behavior
+  - Payment collection, purchase allotment, SIP activation and mandate approval
+    have separate states. Browser closure and return parameters never settle orders.
+  - Closing/returning from the browser, foregrounding the app or reconnecting
+    checks the provider. Automatic polling stops after 60 seconds; Check status,
+    Resume payment and Return to orders remain available as appropriate.
+  - Mutations retain durable idempotency keys across network failures. Uncertain
+    initiation cannot create another payment. Provider references and responses
+    are journaled for reconciliation; source references recover missing purchases.
+  - Cart/premade constituents are saved individually. The investor accepts the
+    available selection and exact total before consent/payment. Cart items are
+    removed only after that review; failed constituents remain in the cart.
+  - Webhooks verify FP-Signature against the original bytes and acknowledge after
+    inbox persistence. Failed processing retries with backoff. Reconciliation also
+    runs without a browser callback. Replayed purchases use atomic financial markers.
+  - Failure notifications (payment failed/rejected, purchase failed/cancelled/reversed,
+    SIP failed/cancelled and mandate rejected/cancelled) use the same durable inbox.
+    Current provider state wins over delayed event payloads. Missing records or failed
+    writes remain retryable; duplicate deliveries receive a successful acknowledgement.
+    Reconciliation uses the refreshed collection status before confirming purchases;
+    one failed fund or installment cannot prevent processing the remaining children.
+    Failed SIP setup is surfaced from plan status, and mobile steps show failures
+    with Check status still available. No webhook automatically creates a new charge.
+  - FP generates automatic SIP installments. The old duplicate local generator
+    is removed. Consent expiry does not cancel a recoverable purchase or SIP.
+
+Before release
+  1. Back up the database. Stop investment writers, old workers and webhook consumers
+     during migration; retain incoming events at the gateway/provider for redelivery.
+  2. Use the scripts below against a staging COPY first. Never infer historical
+     financial credits from local order success alone: the previous implementation
+     could mark success before allotment and record webhooks before applying them.
+
+       node scripts/payment-lifecycle-migration.cjs --template ledger-review.json
+
+     This defaults to dry-run. Verify each transaction against the provider and
+     the existing holdings/goal ledger. Fill holdingsCredited, goalIdsCredited and
+     reversed explicitly. They describe effects ALREADY reflected in balances.
+     The template file is created exclusively and cannot overwrite an existing file.
+     Correct duplicate records and missing historical holdings before continuing.
+
+       node scripts/payment-lifecycle-migration.cjs --ledger ledger-review.json
+       node scripts/payment-lifecycle-migration.cjs --apply --ledger ledger-review.json
+
+     Connection: MONGO_URL or the existing MONGO_HOST/MONGO_PORT/MONGO_DB variables.
+     The migration adds markers, purchase identities, legacy checkout groups and
+     sparse unique indexes. It does not change monetary balances or call FP.
+     New lifecycle code refuses financial effects for unmigrated transactions.
+     Do not restart the old holdings rebuild or delete zero-balance marker documents.
+  3. Configure FP_HMAC_KEY and confirm FP signs the exact raw JSON body. Verify all
+     payment/purchase/plan/mandate event subscriptions, including failure/reversal.
+  4. Release backend and app together (or enforce the new minimum app version).
+     Protected mutation routes now require Idempotency-Key. Preserve user auth.ts
+     changes; no environment selection was changed by this implementation.
+  5. Exercise the matrix below in FP sandbox on physical Android and iOS devices.
+     Tests in this branch isolate services; they do not prove live Mongo locking,
+     provider behavior, bank behavior or mobile deep-link delivery.
+  6. Resume workers and monitor inbox backlog, old running/uncertain operations,
+     reconciliation warnings, and missing local/provider mappings. A provider
+     timeout with no uniquely matching object stays unresolved for investigation.
+
+Verification commands
+  npm run typecheck
+  npm test
+  node --check scripts/payment-lifecycle-migration.cjs
+  In fnehite-mvp: npx tsc --noEmit
+
+Sandbox/device matrix (run for individual, single-item cart, mixed cart and premade;
+repeat SIP variants with an approved mandate and both guardian/minor ownership)
+  - Close browser before paying, while pending, and after bank debit.
+  - Cancel payment, return through a valid attempt link, and open a forged/stale link.
+  - Background/kill/reopen app, switch network off/on, and switch selected investor.
+  - Repeated taps and two simultaneous clients: only one provider initiation.
+  - Provider accepts request but HTTP response is lost; restart server and app.
+  - Delay/drop/reorder/duplicate webhook; fail after holding credit but before goal.
+  - Payment succeeds, allotment remains pending; some/all constituents later fail.
+  - Retry eligible RTA failure, expired order, unsupported gateway, refund and late auth.
+  - Batch creates some/all/no children, review changes before acceptance, invalid
+    allocation/minimum, repeated ISIN from different source cart items.
+  - OTP expires/wrong OTP, partial group consent timeout, SIP reviewed then active,
+    AutoPay browser closed, rejected/cancelled mandate and insufficient mandate limit.
+  - Successful installment repeated/reversed; concurrent scheduled workers;
+    goal link/unlink and full redemption retain replay protection.
+  - Existing historical order resumes after migration without a second balance credit.
+
+Provider constraints / operational limits
+  - RTA retry is gated by provider failure code; FP enforces the market-day expiry
+    window. The retry worker recovers partial batches without initiating payments.
+  - Billdesk V2 does not support multi-order collection. Validate tenant provider
+    capability before enabling cart checkout; these changes do not split bank debits.
+  - The FP purchase listing returns at most the latest 100 objects. Older missing
+    objects need retained webhook delivery or an operator-supplied provider reference.
+  - Plans created by this project use auto_generate_installments=true. Imported/manual
+    plans with false require an explicitly configured schedule; the worker logs this
+    condition and will not guess debit dates or generate duplicate installments.
+  - Unknown mandate creation without a returned provider ID needs provider lookup;
+    it must not be resolved by submitting another mandate blindly.
+  - Historical financial corrections and production migration are not run automatically.
+
+Contract references checked during implementation
+  https://fintechprimitives.com/docs/api/
+  https://docs.fintechprimitives.com/payments/payments-via-Netbanking-UPI/
+  https://docs.fintechprimitives.com/upcoming/beta/webhook-implementation/
+  https://docs.expo.dev/versions/v54.0.0/sdk/webbrowser/
+
+Local validation outcome
+  61 tests pass, including compile-time invalid-value checks, client/server enum
+  compatibility checks and local HTTP tests of signed failure delivery, duplicate
+  acknowledgement and retryable storage errors. Database/provider dependencies are
+  isolated in these tests. Server TypeScript and migration syntax pass.
+  App TypeScript reports 36 existing diagnostics, with none in the changed payment
+  or fund drawer files. Live provider delivery, production migration and device testing were not run.
+
+Type contract maintenance
+  Payment outcomes/actions live in src/enums/transaction.ts on the server and
+  enums/payment.ts in the app. Snapshot types import the derived literal types.
+  Cart discriminants and SIP frequencies use their existing enum modules.
+  tests/payment-contract.test.cjs checks matching wire values and compiles negative
+  type cases, preventing finite state types from silently widening to string.

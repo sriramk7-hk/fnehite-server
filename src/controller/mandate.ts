@@ -1,16 +1,16 @@
-import express from "express"
-import { createMandate, getMandatesByInvestorId, getMandateById, updateMandate, deleteMandate } from "../models/transactionmasters/mandatemaster"
+import express from "express";
 import HttpStatus from 'http-status';
-import { AppError } from "../utils/error-handler";
 import constants from "../constants";
-import { MANDATE_STATUS } from "../enums/transaction";
-import { TransformRawMandateData } from "../logic/investors";
-import { generateMandateDatesBasedOnYear } from "../utils/transactions/mandate";
-import { createMandateMaster, authorizeMandate, cancelMandate } from "../utils/transactions/mandate";
-import { MANDATE_TYPE } from "../enums/transaction";
-import { getBankAccountById } from "../models/investormasters/bankaccountmaster";
 import fintechPrimitives from "../constants/fintech-primitives";
+import { MANDATE_TYPE } from "../enums/transaction";
+import { TransformRawMandateData } from "../logic/investors";
+import { synchronizeMandate } from '../logic/payment-events';
+import { getBankAccountById } from "../models/investormasters/bankaccountmaster";
+import PaymentOperation from '../models/payment-operation';
+import { createMandate, getMandateById, getMandatesByInvestorId, updateMandate } from "../models/transactionmasters/mandatemaster";
 import { getActiveSIPOrdersByMandateId } from "../models/transactionmasters/ordermaster";
+import { AppError } from "../utils/error-handler";
+import { authorizeMandate, cancelMandate, createMandateMaster, generateMandateDatesBasedOnYear } from "../utils/transactions/mandate";
 
 // Create Mandate
 const CreateMandate = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -23,13 +23,15 @@ const CreateMandate = async (req: express.Request, res: express.Response, next: 
             return;
         }
 
+        const bankAccount = await getBankAccountById(bankAccountId);
+        if (!bankAccount || String(bankAccount.investorProfileId) !== investorId) throw new AppError('Bank account does not belong to this investor', 403);
         const { startDate, endDate } = generateMandateDatesBasedOnYear()
         const mandate = await createMandate({
             investorId, mandateName, bankAccountId, maxAmount,
             startDate, endDate
         });
 
-        let bankAccount = await getBankAccountById(bankAccountId);
+
         if (!bankAccount) {
             next(new AppError("Invalid bank account", HttpStatus.BAD_REQUEST));
             return;
@@ -44,15 +46,16 @@ const CreateMandate = async (req: express.Request, res: express.Response, next: 
 
         console.log("Create Mandate Response from Fintech Primitives:", respData);
 
+        await PaymentOperation.updateOne({ _id: res.locals.paymentOperationId }, { $set: { providerResponse: { kind: 'MANDATE', mandateId: mandate._id, remote: respData } } });
+        if (!respData?.id) throw new Error('Missing mandate reference');
         if (respData && respData.id) {
             await updateMandate(String(mandate._id), { mandateReferenceId: respData.mandate_ref, mandateOldReferenceId: respData.id });
         }
-        
+
         let mandateObj = TransformRawMandateData(mandate);
         res.status(HttpStatus.OK).send({ message: constants.SUCCESS, mandate: mandateObj });
     } catch (err) {
-        console.log("Error creating mandate:", err);
-        next(new AppError("Failed to create mandate", HttpStatus.BAD_REQUEST));
+        next(err instanceof AppError ? err : new AppError("Mandate creation is being verified. Check AutoPay before trying again.", 503));
     }
 }
 
@@ -80,7 +83,8 @@ const GetMandateById = async (req: express.Request, res: express.Response, next:
         return;
     }
     try {
-        const mandate = await getMandateById(_id);
+        let mandate = await getMandateById(_id);
+        if (mandate?.mandateOldReferenceId) mandate = await synchronizeMandate(mandate);
         const transformedMandate = TransformRawMandateData(mandate);
         res.status(HttpStatus.OK).send({ message: constants.SUCCESS, mandate: transformedMandate });
     } catch (err) {
@@ -100,19 +104,27 @@ const AuthorizeMandate = async (req: express.Request, res: express.Response, nex
 
         let mandate = await getMandateById(mandateId);
 
+        if (!mandate?.mandateOldReferenceId) throw new AppError('Mandate creation is still being verified', 409);
+        mandate = await synchronizeMandate(mandate);
+        if (mandate?.status === 'active') return res.send({ message: constants.SUCCESS, status: 'active' });
+        if (mandate?.status === 'inactive') throw new AppError('Mandate cannot be authorized', 409);
+        if (mandate?.authorizationUrl) return res.send({ message: constants.SUCCESS, authorizationUrl: mandate.authorizationUrl });
+        try { await PaymentOperation.create({ _id: 'mandate-auth:' + mandateId }); }
+        catch (error: any) { if (error.code === 11000) throw new AppError('Authorization is being verified. Check AutoPay status.', 409); throw error; }
         let respData = await authorizeMandate({
             mandate_id: mandate?.mandateOldReferenceId,
             payment_postback_url: fintechPrimitives.POST_BACK_URLS.MANDATE_SUCCESS
         })
 
         if (respData && respData.token_url) {
+            await updateMandate(String(mandateId), { authorizationUrl: respData.token_url });
             res.status(HttpStatus.OK).send({ message: constants.SUCCESS, authorizationUrl: respData.token_url });
             return;
         }
 
-        next(new AppError("Failed to authorize mandate", HttpStatus.BAD_REQUEST));
+        next(new AppError("Authorization is being verified. Check AutoPay status.", 503));
     } catch (err) {
-        next(new AppError("Failed to authorize mandate", HttpStatus.BAD_REQUEST));
+        next(err instanceof AppError ? err : new AppError("Authorization is being verified. Check AutoPay status.", 503));
     }
 }
 
@@ -139,7 +151,7 @@ const CancelMandate = async (req: express.Request, res: express.Response, next: 
             await cancelMandate(mandate.mandateOldReferenceId.toString());
         }
 
-        await deleteMandate(_id);
+        await updateMandate(_id, { status: 'inactive', providerStatus: 'cancelled' });
 
         res.status(HttpStatus.OK).send({ message: constants.SUCCESS });
     } catch (err: any) {
@@ -147,4 +159,4 @@ const CancelMandate = async (req: express.Request, res: express.Response, next: 
     }
 }
 
-export { CreateMandate, GetMandatesByInvestorId, GetMandateById, AuthorizeMandate, CancelMandate }
+export { AuthorizeMandate,CancelMandate,CreateMandate,GetMandateById,GetMandatesByInvestorId };

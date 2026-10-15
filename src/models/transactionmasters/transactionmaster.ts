@@ -1,7 +1,7 @@
-import DB from "../../utils/db";
-import paginate from "mongoose-paginate-v2"
+import paginate from "mongoose-paginate-v2";
 import constants from "../../constants";
-import { TRANSACTION_TYPE, TRANSACTION_STATUS } from "../../enums/transaction";
+import { TRANSACTION_STATUS, TRANSACTION_TYPE } from "../../enums/transaction";
+import DB from "../../utils/db";
 
 const mongoose = DB.getInstance();
 const ObjectId = mongoose.Types.ObjectId;
@@ -13,7 +13,7 @@ const transactionSchema = new mongoose.Schema({
   executedByInvestorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE, required: false, index: true },
   fundId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.FUNDS, required: true },
 
-  mfPurchaseReferenceId: { type: String },
+  mfPurchaseReferenceId: { type: String, unique: true, sparse: true },
   mfPurchaseOldReferenceId: { type: Number },
 
   mfRedemptionReferenceId: { type: String },
@@ -32,6 +32,8 @@ const transactionSchema = new mongoose.Schema({
   folioNumber: { type: String },
   externalRtaId: { type: String },
   paymentId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.PAYMENTS },
+  effectsManaged: { type: Boolean, default: false },
+  snapshotLeaseUntil: Date,
   status: { type: String, enum: Object.values(TRANSACTION_STATUS) },
   placedAt: { type: Date, default: Date.now }
 }, { timestamps: true })

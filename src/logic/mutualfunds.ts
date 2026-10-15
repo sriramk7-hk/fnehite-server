@@ -1,19 +1,20 @@
+import { CHECKOUT_GROUP_KIND, ORDER_STATUS, ORDER_TYPE, TRANSACTION_STATUS, TRANSACTION_TYPE as TRANSACTION_TYPE_1 } from '../enums/transaction';
+import OrderModel from '../models/transactionmasters/ordermaster';
+import TransactionModel from '../models/transactionmasters/transactionmaster';
+import { executeBatchCheckout } from './batch-checkout';
+import { investmentContext } from './investment-context';
+import { validateInvestmentAmount } from './investment-validation';
 
-import { TRANSACTION_TYPE } from "../enums/funds";
-import { fetchAUMData, fetchMultipleMutualFundsData } from "../utils/mutual-funds-analytics";
 import { FUND_SUB_CATEGORIES_NAME } from "../constants/funds";
-import { createMFOrder, getMFOrder, updateMFOrder } from "../utils/purchases/mfpurchases";
-import { createOrder, updateOrderById, getOrderById } from "../models/transactionmasters/ordermaster";
-import DB from "../utils/db";
-import { getFundByISIN } from "../models/mutualfundsmaster";
-import { getProfileById } from "../models/investormasters/investorprofilemaster";
+import { TRANSACTION_TYPE } from "../enums/funds";
+
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
-import { createTransaction, updateTransactionById, getTransactionById, getTransactionByOrderId, getTransactionsByOrderIds } from "../models/transactionmasters/transactionmaster";
-import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE as TRANSACTION_TYPE_1, PAYMENT_STATUS } from "../enums/transaction";
-import { logger } from "../utils/logger";
-import { getIndividualFunds } from "../models/mutualfundsmaster";
-import { createBatchMFOrder, generateUniqueBundleOrderId } from "../utils/purchases/mfpurchases";
+import { getFundByISIN } from "../models/mutualfundsmaster";
+import DB from "../utils/db";
 import { SyncFundSchemeCategoryWiseAumSummary } from "../utils/investment/reports";
+import { logger } from "../utils/logger";
+import { fetchMultipleMutualFundsData } from "../utils/mutual-funds-analytics";
+import { createMFOrder } from "../utils/purchases/mfpurchases";
 import { resolveExecutionInvestor } from "./execution-investor";
 
 function getLumpsumObject(thresholds: any[]): any {
@@ -137,6 +138,7 @@ export const InitiateMFLumpsumPurchase = async (data: { investorId: string; isin
 	if (!investmentAccount?.investaccountMasterId) throw new Error('INVESTMENT_ACCOUNT_REQUIRED');
 
 	const payload = {
+        source_ref_id: investmentContext.getStore()?.operationId.slice(0, 32),
 		mf_investment_account: investmentAccount.investaccountMasterId,
 		scheme: fund.isin,
 		amount: amount,
@@ -145,15 +147,17 @@ export const InitiateMFLumpsumPurchase = async (data: { investorId: string; isin
 
 	// 2. Call Third Party API
 	// We do this BEFORE creating local records to ensure we only save what actually exists externally
+	await validateInvestmentAmount(data.isin, Number(data.amount), 'lumpsum');
 	const apiResponse = await createMFOrder(payload);
 
 	// 3. Pass the response and local metadata to the processing function
 	return { apiResponse, fundId: fund?._id, recordedInvestorId, executionInvestorId };
 };
 
-export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { uniqueBundleOrderId?: string, bundleId?: string, investorInternalId: any; fundInternalId: any; goalId?: string; executedByInvestorId?: any }) => {
+export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { uniqueBundleOrderId?: string, bundleId?: string, investorInternalId: any; fundInternalId: any; goalId?: string; executedByInvestorId?: any; sourceItemId?: string }) => {
 	const { investorInternalId, fundInternalId, bundleId, uniqueBundleOrderId, goalId, executedByInvestorId } = metadata;
 	const amount = apiResponse.amount;
+	if (!apiResponse.id || !fundInternalId) throw new Error("Invalid provider purchase response");
 
 	try {
 		// 1. Create local order
@@ -165,6 +169,9 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
 			status: apiResponse.state || ORDER_STATUS.UNDER_REVIEW, // Use API state
 			items: [{ fundId: fundInternalId, amount: amount }]
 		} as any;
+		if (uniqueBundleOrderId) orderObj.uniqueBundleOrderId = uniqueBundleOrderId;
+		orderObj.sourceItemId = metadata.sourceItemId;
+		orderObj.providerPurchaseId = apiResponse.id;
 		if (bundleId) {
 			orderObj.bundleId = bundleId
 			orderObj.uniqueBundleOrderId = uniqueBundleOrderId
@@ -174,10 +181,11 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
 			orderObj.isLinkedToGoal = true;
 		}
 
-		const newOrder = await createOrder(orderObj);
+		const newOrder = await OrderModel.findOneAndUpdate({ providerPurchaseId: apiResponse.id }, { $setOnInsert: orderObj }, { upsert: true, new: true });
 
 		// 2. Create local transaction
 		const txObj = {
+            effectsManaged: true,
 			orderId: newOrder._id,
 			investorId: investorInternalId,
 			executedByInvestorId: executedByInvestorId || investorInternalId,
@@ -188,7 +196,7 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
 			mfPurchaseReferenceId: apiResponse.id, // ID from the response
 			mfPurchaseOldReferenceId: apiResponse.old_id
 		};
-		const newTx = await createTransaction(txObj);
+		const newTx = await TransactionModel.findOneAndUpdate({ mfPurchaseReferenceId: apiResponse.id }, { $setOnInsert: txObj }, { upsert: true, new: true });
 
 		return {
 			orderId: newOrder._id,
@@ -204,46 +212,9 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
 	}
 };
 
-export const ProcessBatchLumpsumOrder = async (orders: any, { investorId, ip_address, bundleId, uniqueBundleOrderId }: any) => {
+export const ProcessBatchLumpsumOrder = async (orders: any[], { investorId, ip_address, bundleId, uniqueBundleOrderId, goalId }: any) => {
+    return executeBatchCheckout({ groupId: uniqueBundleOrderId, investorId, kind: CHECKOUT_GROUP_KIND.LUMPSUM, ipAddress: ip_address, goalId,
+        items: orders.map((item, i) => ({ ...item, sourceItemId: String(i), sourceBundleId: String(bundleId) })) });
+};
 
-	const { recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
-
-	let funds = await getIndividualFunds()
-	let fundMap = new Map()
-	funds.map((val) => fundMap.set(val.isin, val._id.toString()))
-
-	let investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
-
-	let mfPurchaseOrders = [] as any
-
-
-	orders.map((val: any) => {
-
-		mfPurchaseOrders.push({
-			mf_investment_account: investmentAccount?.investaccountMasterId || "",
-			scheme: val.isin,
-			amount: val.amount,
-			user_ip: ip_address,
-		})
-	})
-
-	let mfPurchases = await createBatchMFOrder({
-		mf_purchases: mfPurchaseOrders
-	})
-
-	if (mfPurchases.data && mfPurchases.data.length) {
-
-		mfPurchases.data.map(async (order: any) => {
-			let fundId = fundMap.get(order?.scheme)
-			await FinalizeLocalOrderRecords(order, {
-				bundleId,
-				uniqueBundleOrderId,
-				fundInternalId: fundId,
-				investorInternalId: recordedInvestorId,
-				executedByInvestorId: executionInvestorId,
-			})
-		})
-	}
-}
-
-export { TransformRawBundledMutualFundsData, TransformIndividualMutualFundData, getLumpsumObject, getSipData, getWithdrawalObject }
+export { getLumpsumObject,getSipData,getWithdrawalObject,TransformIndividualMutualFundData,TransformRawBundledMutualFundsData };

@@ -1,40 +1,43 @@
-import { getProfileById } from "../models/investormasters/investorprofilemaster";
-import { getFundByISIN } from "../models/mutualfundsmaster";
-import { getMandateById } from "../models/transactionmasters/mandatemaster";
+import { CHECKOUT_GROUP_KIND, ORDER_TYPE, PAYMENT_METHODS } from '../enums/transaction';
+import { PURCHASE_TYPE, SIP_FREQUENCY, type SipFrequency } from "../enums/funds";
+
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
-import { PAYMENT_METHODS } from "../enums/transaction";
-import { SIP_FREQUENCY } from "../enums/funds";
-import { createPurchasePlanSIP, createBatchPurchasePlanSIP } from "../utils/purchases/mfpurchases";
-import { ORDER_TYPE } from "../enums/transaction";
-import { createOrder } from "../models/transactionmasters/ordermaster";
-import { logger } from "../utils/logger";
-import { getIndividualFunds } from "../models/mutualfundsmaster";
+import { getFundByISIN } from "../models/mutualfundsmaster";
+import OrderModel from '../models/transactionmasters/ordermaster';
 import DB from "../utils/db";
+import { logger } from "../utils/logger";
+import { createPurchasePlanSIP, generateUniqueBundleOrderId } from '../utils/purchases/mfpurchases';
+import { executeBatchCheckout } from './batch-checkout';
 import { resolveExecutionInvestor } from "./execution-investor";
+import { investmentContext } from './investment-context';
+import { validateInvestmentAmount, validateSIPMandate } from './investment-validation';
 
 export const InitiateSIPPurchase = async (data: {
     investorId: string;
     isin: string;
     amount: number;
     mandateId: string;
-    frequency: string;
+    frequency: SipFrequency;
     totalInstallments: number;
     ipAddress?: string;
     installmentDay?: number;
+    startDate?: string;
 }) => {
-    const { investorId, isin, amount, mandateId, frequency, totalInstallments, ipAddress, installmentDay } = data;
+    const { investorId, isin, amount, mandateId, frequency, totalInstallments, ipAddress, installmentDay, startDate } = data;
 
     // Resolve execution vs. recorded investor for record-only minors.
     const { recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
 
     const fund = await getFundByISIN(isin);
-    const mandate = await getMandateById(mandateId);
+    const mandate = await validateSIPMandate(mandateId, executionInvestorId, amount);
     const investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
 
     if (!fund) throw new Error('FUND_NOT_FOUND');
     if (!investmentAccount?.investaccountMasterId) throw new Error('INVESTMENT_ACCOUNT_REQUIRED');
 
+    await validateInvestmentAmount(isin, Number(amount), PURCHASE_TYPE.SIP, frequency);
     const payload = {
+        source_ref_id: investmentContext.getStore()?.operationId.slice(0, 32),
         mf_investment_account: investmentAccount.investaccountMasterId,
         scheme: fund.isin,
         amount: amount,
@@ -43,6 +46,7 @@ export const InitiateSIPPurchase = async (data: {
         number_of_installments: totalInstallments,
         installment_day: frequency === SIP_FREQUENCY.DAILY ? null : (installmentDay ?? 1),
         auto_generate_installments: true,
+        requested_activation_date: startDate,
         user_ip: ipAddress,
         payment_method: PAYMENT_METHODS.MANDATE.toLowerCase(),
         payment_source: mandate?.mandateOldReferenceId
@@ -74,7 +78,12 @@ export const FinalizeLocalSIPRecords = async (apiResponse: any, metadata: any) =
             totalAmount: apiResponse.amount,
             transactionPlanStatus: apiResponse.state, // Map directly from API response
             mfPurchasePlanReferenceId: apiResponse.id,
+            uniqueBundleOrderId: metadata.uniqueBundleOrderId,
+            bundleId: metadata.bundleId,
+            sourceItemId: metadata.sourceItemId,
             sipDetails: {
+                autoGenerateInstallments: true,
+                installmentDay: apiResponse.installment_day ?? metadata.installmentDay,
                 frequency,
                 startDate: apiResponse.scheduled_on || new Date(),
                 totalInstallments,
@@ -88,12 +97,12 @@ export const FinalizeLocalSIPRecords = async (apiResponse: any, metadata: any) =
             orderObj.isLinkedToGoal = true;
         }
 
-        const newOrder = await createOrder(orderObj);
-        
-        return { 
-            orderId: newOrder._id, 
-            externalId: apiResponse.id, 
-            status: apiResponse.state 
+        const newOrder = await OrderModel.findOneAndUpdate({ mfPurchasePlanReferenceId: apiResponse.id }, { $setOnInsert: orderObj }, { upsert: true, new: true });
+
+        return {
+            orderId: newOrder._id,
+            externalId: apiResponse.id,
+            status: apiResponse.state
         };
     } catch (err) {
         // Since the API succeeded, if DB fails here, we have a sync issue
@@ -102,51 +111,7 @@ export const FinalizeLocalSIPRecords = async (apiResponse: any, metadata: any) =
     }
 };
 
-export const ProcessBatchSIPOrder = async (orders: any, { mandateId, investorId, ip_address, goalId }: any) => {
-
-    const { recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
-    const mandate = await getMandateById(mandateId);
-
-    let funds = await getIndividualFunds()
-    let fundMap = new Map()
-    funds.map((val) => fundMap.set(val.isin, val._id.toString()))
-
-    let investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
-
-    let mfSIPOrders = [] as any
-
-
-    orders.map((val: any) => {
-
-        mfSIPOrders.push({
-            mf_investment_account: investmentAccount?.investaccountMasterId,
-            scheme: val.isin,
-            amount: val.amount,
-            frequency: val.frequency,
-            systematic: true,
-            number_of_installments: val.totalInstallments,
-            installment_day: val.frequency === SIP_FREQUENCY.DAILY ? null : (val.installmentDay ?? 1),
-            auto_generate_installments: true,
-            user_ip: ip_address,
-            payment_method: PAYMENT_METHODS.MANDATE.toLowerCase(),
-            payment_source: mandate?.mandateOldReferenceId
-        })
-    })
-
-    let mfSIP = await createBatchPurchasePlanSIP({
-        mf_purchase_plans: mfSIPOrders
-    })
-
-    if (mfSIP.data && mfSIP.data.length) {
-        
-        mfSIP.data.map(async (order: any) => {
-            let fundId = fundMap.get(order?.scheme)
-            await FinalizeLocalSIPRecords(order, {
-                fundInternalId: fundId, investorInternalId: recordedInvestorId,
-                executionInvestorInternalId: executionInvestorId,
-                mandateId, frequency: order?.frequency, totalInstallments: order?.number_of_installments,
-                goalId,
-            })
-        })
-    }
-}
+export const ProcessBatchSIPOrder = async (orders: any[], { mandateId, investorId, ip_address, goalId }: any) => {
+    return executeBatchCheckout({ groupId: generateUniqueBundleOrderId(), investorId, kind: CHECKOUT_GROUP_KIND.SIP, ipAddress: ip_address, goalId,
+        items: orders.map((item, i) => ({ ...item, mandateId, sourceItemId: String(i) })) });
+};

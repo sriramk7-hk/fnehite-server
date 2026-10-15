@@ -1,16 +1,15 @@
 import constants from "../constants";
-import { getBankAccounts } from "../models/investormasters/bankaccountmaster";
-import { formatISODate } from "../utils/util";
-import { getTotalInvestmentByInvestorIds } from "../models/investormasters/holdingsmaster";
-import { getAllMandates } from "../models/transactionmasters/mandatemaster";
 import { MANDATE_STATUS } from "../enums/transaction";
 import { getAllAddresses } from "../models/investormasters/addressmaster";
-import { getSchemeWiseReportsByMFInvestmentAccountIds } from "../models/investormasters/report";
-import { getInvestmentAccountsByInvestorProfileIds } from "../models/investormasters/investmentaccountmaster";
+import { getBankAccounts } from "../models/investormasters/bankaccountmaster";
 import { getAllEmails } from "../models/investormasters/emailmaster";
+import { getInvestmentAccountsByInvestorProfileIds } from "../models/investormasters/investmentaccountmaster";
 import { getAllPhoneNumbers } from "../models/investormasters/phonenumbermaster";
+import { getSchemeWiseReportsByMFInvestmentAccountIds } from "../models/investormasters/report";
+import { getAllMandates } from "../models/transactionmasters/mandatemaster";
 import { sumSchemeMetrics, weightedXirr } from "../utils/investment/aggregations";
 import { resolveProfileImageKeys } from "../utils/media";
+import { formatISODate } from "../utils/util";
 import { computeRecordOnlyKPIs } from "./record-only-kpis";
 
 const TransformRawMandateData = (mandate: any) => {
@@ -22,6 +21,7 @@ const TransformRawMandateData = (mandate: any) => {
         bankAccountName: mandate.bankAccountId?.bankName,
         bankAccountNumber: mandate.bankAccountId?.accountNumber,
         maxAmount: parseFloat(mandate.maxAmount),
+        status: mandate.status,
         isActive: mandate.status === MANDATE_STATUS.ACTIVE,
         startDate: formatISODate(mandate.startDate),
         endDate: formatISODate(mandate.endDate),
@@ -149,4 +149,4 @@ const TransformUsersToInvestorProfiles = async (data: any) => {
 
 }
 
-export { TransformUsersToInvestorProfiles, TransformRawMandateData }
+export { TransformRawMandateData,TransformUsersToInvestorProfiles };

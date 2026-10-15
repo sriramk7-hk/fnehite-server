@@ -1,6 +1,6 @@
-import DB from "../../utils/db";
 import constants from "../../constants";
 import { GOAL_CATEGORIES, GOAL_STATUS } from "../../enums/investormasters";
+import DB from "../../utils/db";
 import { getOrdersByGoalIds } from "../transactionmasters/ordermaster";
 
 const mongoose = DB.getInstance();
@@ -21,6 +21,7 @@ const GoalMasterSchema = new mongoose.Schema({
     completionDate: { type: Date },
     cancelledDate: { type: Date },
     isOverdue: { type: Boolean, default: false },
+    appliedPurchaseEffects: { type: [String], default: [] },
     contributions: [
         {
             fundName: { type: String },

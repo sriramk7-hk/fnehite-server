@@ -1,7 +1,7 @@
 import z from "zod";
+import { CART_LIMITS } from "../constants/cart";
 import { CART_ITEM_TYPE, CART_MODE } from "../enums/cart";
 import { SIP_FREQUENCY } from "../enums/funds";
-import { CART_LIMITS } from "../constants/cart";
 
 /**
  * Zod schemas for the cart checkout endpoints.
@@ -14,19 +14,21 @@ const cartItemTypeEnum = z.enum(Object.values(CART_ITEM_TYPE) as [
     typeof CART_ITEM_TYPE.BUNDLE
 ]);
 
-const sipFrequencyEnum = z.enum(Object.values(SIP_FREQUENCY) as [string, ...string[]]);
+const sipFrequencyEnum = z.enum(SIP_FREQUENCY);
 
 const amountSchema = z.number().positive();
 
 // -------------------- Lumpsum --------------------
 
 const cartLumpsumFundItem = z.object({
+    sourceItemId: z.string().optional(),
     type: z.literal(CART_ITEM_TYPE.FUND),
     isin: z.string().min(1),
     amount: amountSchema
 });
 
 const cartLumpsumBundleItem = z.object({
+    sourceItemId: z.string().optional(),
     type: z.literal(CART_ITEM_TYPE.BUNDLE),
     bundleId: z.string().min(1),
     amount: amountSchema
@@ -50,16 +52,20 @@ const sipCommonFields = {
     amount: amountSchema,
     mandateId: z.string().min(1),
     frequency: sipFrequencyEnum,
+    installmentDay: z.number().int().min(1).max(31).optional(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     totalInstallments: z.number().int().positive()
 } as const;
 
 const cartSIPFundItem = z.object({
+    sourceItemId: z.string().optional(),
     type: z.literal(CART_ITEM_TYPE.FUND),
     isin: z.string().min(1),
     ...sipCommonFields
 });
 
 const cartSIPBundleItem = z.object({
+    sourceItemId: z.string().optional(),
     type: z.literal(CART_ITEM_TYPE.BUNDLE),
     bundleId: z.string().min(1),
     ...sipCommonFields
@@ -93,12 +99,10 @@ export type CartSIPCheckoutInput = z.infer<typeof CartSIPCheckoutSchema>;
 export type CartPaymentInput = z.infer<typeof CartPaymentSchema>;
 
 export {
-    CartLumpsumCheckoutSchema,
-    CartSIPCheckoutSchema,
-    CartPaymentSchema
-}
+CartLumpsumCheckoutSchema,CartPaymentSchema,CartSIPCheckoutSchema
+};
 
 // Cart mode is not part of the request body — it is inferred from the
 // endpoint (`/cart/checkout/lumpsum` vs `/cart/checkout/sip`). The CART_MODE
 // enum is exported here for downstream consumers that need the literal type.
-export { CART_MODE }
+export { CART_MODE };

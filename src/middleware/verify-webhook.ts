@@ -1,32 +1,20 @@
-import { Request, Response, NextFunction } from 'express';
-import HttpStatus from 'http-status';
+import type { NextFunction, Request, Response } from 'express';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import fintechPrimitives from '../constants/fintech-primitives';
 import { AppError } from '../utils/error-handler';
-import { extractSignature, generateSignature } from '../utils/events/webooks';
 
-// Set your HMAC key here or fetch from config/env
-const FP_HMAC_KEY = process.env.FP_HMAC_KEY || '';
+export const VerifyFPSignatureWebhook = (req: Request, _res: Response, next: NextFunction) => {
+    if (fintechPrimitives.VERIFY_WEBHOOK_SIGNATURE === false) return next();
 
-export const VerifyFPSignatureWebhook = (req: Request, res: Response, next: NextFunction) => {
-	try {
-
-        res.status(HttpStatus.OK).json({ message: "Webhook received" });
-        
-		// const signatureHeader = req.header('FP-Signature');
-		// if (!signatureHeader) {
-		// 	return next(new AppError('Missing FP-Signature header', HttpStatus.UNAUTHORIZED));
-		// }
-
-		// // The payload is the raw body as string (ensure bodyParser does not parse JSON for this route)
-		// const payload = req.body as any;
-		// const expectedSignature = generateSignature(payload, FP_HMAC_KEY);
-		// const receivedSignature = extractSignature(signatureHeader);
-
-		// if (expectedSignature !== receivedSignature) {
-		// 	return next(new AppError('Invalid webhook signature. Stay away from this endpoint.', HttpStatus.UNAUTHORIZED));
-		// }
-
-		return next();
-	} catch (err) {
-		return next(new AppError('Invalid webhook signature. Stay away from this endpoint.', HttpStatus.UNAUTHORIZED));
-	}
+    const secret = process.env.FP_HMAC_KEY;
+    if (!secret) return next(new AppError('Webhook verification is not configured', 503));
+    const signature = req.header('FP-Signature')?.split(':')[1];
+    const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+    if (!signature || !rawBody) return next(new AppError('Missing webhook signature', 401));
+    const expected = createHmac('sha256', secret).update(rawBody).digest();
+    const received = Buffer.from(signature, 'base64');
+    if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
+        return next(new AppError('Invalid webhook signature', 401));
+    }
+    next();
 };

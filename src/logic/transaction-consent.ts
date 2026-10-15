@@ -1,23 +1,20 @@
-import { nanoid } from "nanoid";
 import HttpStatus from "http-status";
+import { nanoid } from "nanoid";
+import constants from "../constants";
+import { CONSENT_STATUS, CONSENT_TYPE, CONSENT_VERIFIED_VIA, ConsentType } from "../enums/transaction";
+import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailmaster";
+import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
+import { getProfileById } from "../models/investormasters/investorprofilemaster";
+import { getOnePhoneNumberMasterByInvestorProfileId } from "../models/investormasters/phonenumbermaster";
+import { getMemberInfoById } from "../models/members";
+import {
+createConsentRecord, getConsentRecordByConsentId, updateConsentRecordByConsentId, } from "../models/transactionmasters/consentrecord";
+import { emailSender } from "../utils/email-sender";
 import { AppError } from "../utils/error-handler";
 import { logger } from "../utils/logger";
-import { emailSender, ProviderError } from "../utils/email-sender";
+import { compareOtpCode, deleteOtpHash, generateOtpCode, getOtpHash, hashOtpCode, storeOtpHash } from "../utils/otp-code";
 import { smsSender } from "../utils/sms-sender";
-import { generateOtpCode, hashOtpCode, compareOtpCode, storeOtpHash, getOtpHash, deleteOtpHash } from "../utils/otp-code";
-import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
-import { getOnePhoneNumberMasterByInvestorProfileId } from "../models/investormasters/phonenumbermaster";
-import { getOneEmailMasterByInvestorId } from "../models/investormasters/emailmaster";
-import { getProfileById } from "../models/investormasters/investorprofilemaster";
-import { getMemberInfoById } from "../models/members";
 import { resolveExecutionInvestor } from "./execution-investor";
-import {
-    createConsentRecord,
-    getConsentRecordByConsentId,
-    updateConsentRecordByConsentId,
-} from "../models/transactionmasters/consentrecord";
-import { CONSENT_STATUS, CONSENT_TYPE, CONSENT_VERIFIED_VIA, ConsentType } from "../enums/transaction";
-import constants from "../constants";
 
 const CODE_TTL_SECONDS = 10 * 60;
 const MAX_ATTEMPTS_PER_HOLDER = 5;
@@ -365,6 +362,8 @@ export const getConsentStatus = async (consentId: string) => {
 };
 
 export type AssertConsentExpectation = {
+    investorId?: string;
+    uniqueBundleOrderId?: string;
     transactionType: ConsentType;
     orderId?: string;
 };
@@ -383,7 +382,9 @@ export const assertConsentValid = async (consentId: string | undefined, expected
         throw new AppError("Consent is for a different transaction type", HttpStatus.FORBIDDEN);
     }
 
-    if (expected.orderId && record.orderId && String(record.orderId) !== String(expected.orderId)) {
+    if (expected.investorId && String(record.investorId) !== expected.investorId) throw new AppError('Consent belongs to another investor', 403);
+    if (expected.uniqueBundleOrderId && record.uniqueBundleOrderId !== expected.uniqueBundleOrderId) throw new AppError('Consent belongs to another group', 403);
+    if (expected.orderId && String(record.orderId || '') !== String(expected.orderId)) {
         throw new AppError("Consent is not linked to this order", HttpStatus.FORBIDDEN);
     }
 

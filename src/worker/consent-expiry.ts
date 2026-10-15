@@ -1,12 +1,9 @@
-import { logger } from "../utils/logger";
+import { CONSENT_STATUS, CONSENT_TYPE, ORDER_STATUS, TRANSACTION_STATUS } from "../enums/transaction";
 import {
-    findExpiredPendingConsents,
-    updateConsentRecordByConsentId,
-} from "../models/transactionmasters/consentrecord";
+findExpiredPendingConsents, updateConsentRecordByConsentId, } from "../models/transactionmasters/consentrecord";
 import { getOrderById, updateOrderById } from "../models/transactionmasters/ordermaster";
 import { getTransactionByOrderId, updateTransactionById } from "../models/transactionmasters/transactionmaster";
-import { cancelPurchasePlanSIP } from "../utils/purchases/mfpurchases";
-import { CONSENT_STATUS, CONSENT_TYPE, ORDER_STATUS, ORDER_TYPE, SIP_CANCELLATION_CODE, TRANSACTION_PLAN_STATUS, TRANSACTION_STATUS } from "../enums/transaction";
+import { logger } from "../utils/logger";
 
 /**
  * Marks PENDING consents past their 10-min expiry window as EXPIRED and rolls
@@ -25,30 +22,15 @@ export async function expirePendingConsents() {
                 failureReason: "code_expired",
             });
 
+            // An expired OTP must not cancel an otherwise recoverable purchase or SIP.
+            if (record.transactionType === CONSENT_TYPE.PURCHASE || record.transactionType === CONSENT_TYPE.SIP) continue;
             if (!record.orderId) continue;
 
             const order = await getOrderById(String(record.orderId));
             if (!order) continue;
 
             try {
-                if (record.transactionType === CONSENT_TYPE.SIP && order.orderType === ORDER_TYPE.SIP) {
-                    await updateOrderById(String(order._id), {
-                        transactionPlanStatus: TRANSACTION_PLAN_STATUS.CANCELLED,
-                        'sipDetails.isActive': false,
-                        errorCode: 'consent_expired',
-                    });
-                    if (order.mfPurchasePlanReferenceId) {
-                        try {
-                            await cancelPurchasePlanSIP({
-                                id: order.mfPurchasePlanReferenceId,
-                                cancellation_code: SIP_CANCELLATION_CODE.CUSTOM_REASON,
-                                cancellation_reason: 'consent_expired',
-                            });
-                        } catch (e: any) {
-                            logger.error('Failed to cancel FP SIP after consent expiry', e);
-                        }
-                    }
-                } else {
+                {
                     // Purchase or Redemption
                     await updateOrderById(String(order._id), {
                         status: ORDER_STATUS.FAILED,

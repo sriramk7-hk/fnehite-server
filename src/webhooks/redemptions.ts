@@ -1,13 +1,13 @@
-import { Request, Response, NextFunction } from "express";
+import { NextFunction, Request, Response } from "express";
 import HttpStatus from 'http-status';
-import { AppError } from "../utils/error-handler";
-import { createWebhooksEvent, getEventByMasterId } from "../models/webhooksevent";
-import { updateOrderById } from "../models/transactionmasters/ordermaster";
-import { getTransactionByMfPurchaseReferenceId, updateTransactionById, getTransactionByMfRedemptionReferenceId } from "../models/transactionmasters/transactionmaster";
 import fintechPrimitives from "../constants/fintech-primitives";
-import { ORDER_STATUS, TRANSACTION_STATUS } from "../enums/transaction";
-import { removeFromHolding } from "../models/investormasters/holdingsmaster";
+import { TRANSACTION_STATUS } from "../enums/transaction";
 import { scheduleReconcileRecordOnly } from "../logic/record-only-reconcile";
+import { removeFromHolding } from "../models/investormasters/holdingsmaster";
+import { updateOrderById } from "../models/transactionmasters/ordermaster";
+import { getTransactionByMfRedemptionReferenceId, updateTransactionById } from "../models/transactionmasters/transactionmaster";
+import { createWebhooksEvent, getEventByMasterId } from "../models/webhooksevent";
+import { AppError } from "../utils/error-handler";
 
 export const REDEMPTION_EVENTS = {
     MF_REDEMPTION_CREATED: "mf_redemption.created",
@@ -53,7 +53,7 @@ export const HandleWebhookEventRedemption = async (req: Request, res: Response, 
     try {
         let existingEvent = await getEventByMasterId(id);
         if (existingEvent) {
-            next(new AppError("Event already processed", HttpStatus.BAD_REQUEST));
+            res.status(200).send({ received: true });
             return;
         }
 
@@ -92,6 +92,7 @@ export const HandleWebhookEventRedemption = async (req: Request, res: Response, 
                 break;
         }
 
+        if (!res.headersSent) res.status(200).send({ received: true });
     } catch (err) {
         console.log(err)
         next(new AppError("Failed to handle purchase webhook", HttpStatus.BAD_REQUEST));

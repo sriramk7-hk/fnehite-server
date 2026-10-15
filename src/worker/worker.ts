@@ -1,8 +1,10 @@
-import { generateSIPInstallments } from "./sip-worker";
-import { cleanupPendingMedia } from "./media-cleanup";
-import { processGoalDeadlines } from "./goal-worker";
-import { expirePendingConsents } from "./consent-expiry";
 import cron from "node-cron";
+import { logger } from '../utils/logger';
+import { expirePendingConsents } from "./consent-expiry";
+import { processGoalDeadlines } from "./goal-worker";
+import { cleanupPendingMedia } from "./media-cleanup";
+import { reconcileOutstandingPayments } from './payment-reconcile';
+import { generateSIPInstallments } from "./sip-worker";
 
 const StartWorker = () => {
     console.log("Worker started and scheduled tasks are set up.");
@@ -10,6 +12,8 @@ const StartWorker = () => {
         await generateSIPInstallments();
         await processGoalDeadlines();
     });
+
+    cron.schedule('* * * * *', () => reconcileOutstandingPayments().catch(error => logger.error('Payment reconciliation failed', error)));
 
     // Cleanup pending media daily at midnight
     cron.schedule("0 0 * * *", async () => {
@@ -22,4 +26,4 @@ const StartWorker = () => {
     });
 }
 
-export { StartWorker }
+export { StartWorker };

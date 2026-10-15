@@ -1,17 +1,27 @@
-import DB from "../../utils/db";
-import paginate from "mongoose-paginate-v2"
+import paginate from "mongoose-paginate-v2";
 import constants from "../../constants";
 import { PAYMENT_METHODS, PAYMENT_STATUS } from "../../enums/transaction";
+import DB from "../../utils/db";
 
 const mongoose = DB.getInstance();
 const ObjectId = mongoose.Types.ObjectId;
 
 const paymentSchema = new mongoose.Schema({
-    paymentMasterId: { type: Number, required: false, unique: true },
+    paymentMasterId: { type: Number, required: false, unique: true, sparse: true },
     uniqueBundleOrderId: { type: String },
     orderId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.ORDERS, required: false },
     investorId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.INVESTOR_PROFILE },
     bankAccountId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.BANK_ACCOUNTS },
+    operationId: String,
+    operationState: String,
+    returnReference: { type: String, index: true },
+    lastVerifiedAt: Date,
+    nextReconcileAt: { type: Date, index: true },
+    verificationLeaseUntil: Date,
+    providerEventAt: Date,
+    providerOrderIds: [Number],
+    refundStatus: String,
+    lateAuthorization: Boolean,
     gatewayTransactionId: { type: String }, // ID from Stripe/Razorpay/etc.
     paymentMethod: { type: String, enum: Object.values(PAYMENT_METHODS) },
     mandateId: { type: ObjectId, ref: constants.RELATIONAL_DB_NAMES.MANDATES },

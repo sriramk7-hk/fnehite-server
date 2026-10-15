@@ -1,18 +1,16 @@
+import { CHECKOUT_GROUP_KIND, CONSENT_TYPE, ConsentType, ORDER_STATUS } from '../enums/transaction';
 import express from "express";
 import HttpStatus from "http-status";
 import { z } from "zod";
+import constants from "../constants";
+
+import { loadPaymentOrders } from '../logic/payment-orders';
+import {
+attachOrderToConsent, canUserManageInvestor, getConsentStatus, initiateConsent, verifyConsentCode, } from "../logic/transaction-consent";
+import CheckoutGroup from '../models/checkout-group';
+import { getOrderById } from "../models/transactionmasters/ordermaster";
 import { AppError } from "../utils/error-handler";
 import { logger } from "../utils/logger";
-import constants from "../constants";
-import {
-    initiateConsent,
-    verifyConsentCode,
-    getConsentStatus,
-    attachOrderToConsent,
-    canUserManageInvestor,
-} from "../logic/transaction-consent";
-import { CONSENT_TYPE, ConsentType, ORDER_STATUS } from "../enums/transaction";
-import { getOrderById } from "../models/transactionmasters/ordermaster";
 
 const InitiateSchema = z.object({
     transactionType: z.enum([CONSENT_TYPE.PURCHASE, CONSENT_TYPE.SIP, CONSENT_TYPE.REDEMPTION]),
@@ -51,6 +49,15 @@ export const InitiateTransactionConsent = async (req: express.Request, res: expr
         return next(new AppError("You are not authorized to initiate consent for this investor", HttpStatus.FORBIDDEN));
     }
 
+    if (uniqueBundleOrderId) {
+        const group = await CheckoutGroup.findById(uniqueBundleOrderId);
+        if (!group || String(group.investorId) !== investorId || !group.acceptedAt) {
+            return next(new AppError('Review this investor selection before verifying consent', 409));
+        }
+        const expectedType = group.kind === CHECKOUT_GROUP_KIND.SIP ? CONSENT_TYPE.SIP : CONSENT_TYPE.PURCHASE;
+        if (transactionType !== expectedType) return next(new AppError('Invalid consent type for selection', 400));
+    }
+
     // When resuming consent on an existing order, verify ownership and eligibility before wasting an OTP.
     if (orderId) {
         try {
@@ -76,12 +83,19 @@ export const InitiateTransactionConsent = async (req: express.Request, res: expr
     }
 
     try {
+        const boundOrders = transactionType !== CONSENT_TYPE.REDEMPTION && (orderId || uniqueBundleOrderId)
+            ? await loadPaymentOrders(uniqueBundleOrderId || orderId!) : [];
+        const verifiedSnapshot = boundOrders.length ? {
+            investorId, orderIds: boundOrders.map(order => String(order._id)),
+            amount: boundOrders.reduce((total, order) => total + Number(order.totalAmount), 0),
+            items: boundOrders.map(order => ({ orderId: String(order._id), amount: Number(order.totalAmount), items: order.items })),
+        } : snapshot;
         const result = await initiateConsent({
             transactionType: transactionType as ConsentType,
             investorId,
             orderId,
             uniqueBundleOrderId,
-            snapshot,
+            snapshot: verifiedSnapshot,
             ipAddress: (req.headers.client_ip as string) || req.ip,
             userAgent: req.headers["user-agent"] as string | undefined,
             deviceId,
