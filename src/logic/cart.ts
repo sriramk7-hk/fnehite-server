@@ -1,5 +1,8 @@
 import { customAlphabet } from "nanoid";
 import { logger } from "../utils/logger";
+import { AppError } from '../utils/error-handler';
+import { TRANSACTION_TYPE as FUND_TRANSACTION_TYPE } from '../enums/funds';
+import { assertInvestmentAmount } from './investment-amount';
 import { CART_ITEM_TYPE } from "../enums/cart";
 import { CART_ORDER_ID_PREFIX, CART_ERROR_MESSAGES } from "../constants/cart";
 import { ORDER_TYPE, ORDER_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, PAYMENT_METHODS } from "../enums/transaction";
@@ -148,6 +151,9 @@ export const ProcessCartLumpsumCheckout = async (
     const uniqueBundleOrderId = generateUniqueCartOrderId();
 
     const funds = await getIndividualFunds();
+    for (const item of flatItems) {
+        assertInvestmentAmount(funds.find((fund) => fund.isin === item.isin), item.amount, FUND_TRANSACTION_TYPE.LUMPSUM);
+    }
     const fundMap = new Map<string, string>();
     funds.forEach((f: any) => fundMap.set(f.isin, String(f._id)));
 
@@ -165,6 +171,7 @@ export const ProcessCartLumpsumCheckout = async (
         fpResponse = await createBatchMFOrder(fpPayload);
     } catch (err) {
         logger.error("Cart lumpsum FP batch call failed", err);
+        if (err instanceof AppError) throw err;
         throw new Error(CART_ERROR_MESSAGES.FP_BATCH_FAILED);
     }
 
@@ -180,7 +187,7 @@ export const ProcessCartLumpsumCheckout = async (
             failedItems.push({
                 isin: local?.isin,
                 amount: local?.amount,
-                errors: fpItem?.errors ?? "UNKNOWN"
+                errors: fpItem?.error?.errors ?? fpItem?.errors ?? fpItem?.error?.message ?? "Unable to create investment"
             });
             continue;
         }
@@ -277,6 +284,9 @@ export const ProcessCartSIPCheckout = async (
     }
 
     const funds = await getIndividualFunds();
+    for (const item of flatItems) {
+        assertInvestmentAmount(funds.find((fund) => fund.isin === item.isin), item.amount, FUND_TRANSACTION_TYPE.SIP, item.frequency);
+    }
     const fundMap = new Map<string, string>();
     funds.forEach((f: any) => fundMap.set(f.isin, String(f._id)));
 
@@ -301,6 +311,7 @@ export const ProcessCartSIPCheckout = async (
         fpResponse = await createBatchPurchasePlanSIP(fpPayload);
     } catch (err) {
         logger.error("Cart SIP FP batch call failed", err);
+        if (err instanceof AppError) throw err;
         throw new Error(CART_ERROR_MESSAGES.FP_BATCH_FAILED);
     }
 
@@ -316,7 +327,7 @@ export const ProcessCartSIPCheckout = async (
             failedItems.push({
                 isin: local?.isin,
                 amount: local?.amount,
-                errors: fpItem?.errors ?? "UNKNOWN"
+                errors: fpItem?.error?.errors ?? fpItem?.errors ?? fpItem?.error?.message ?? "Unable to create investment"
             });
             continue;
         }

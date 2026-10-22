@@ -15,14 +15,15 @@ import { getIndividualFunds } from "../models/mutualfundsmaster";
 import { createBatchMFOrder, generateUniqueBundleOrderId } from "../utils/purchases/mfpurchases";
 import { SyncFundSchemeCategoryWiseAumSummary } from "../utils/investment/reports";
 import { resolveExecutionInvestor } from "./execution-investor";
+import { assertInvestmentAmount, normalizeFundAmount } from './investment-amount';
 
 function getLumpsumObject(thresholds: any[]): any {
 	if (!Array.isArray(thresholds)) return null;
 	const th = thresholds.find(t => t.type === TRANSACTION_TYPE.LUMPSUM);
 	if (!th) return null;
 	return {
-		amountMin: parseFloat(th.amountMin),
-		amountMax: parseFloat(th.amountMax),
+		amountMin: normalizeFundAmount(th.amountMin),
+		amountMax: normalizeFundAmount(th.amountMax),
 		amountMultiples: parseFloat(th.amountMultiples),
 		dates: th.dates,
 	};
@@ -34,9 +35,9 @@ function getSipData(thresholds: any[]): any {
 	if (ths.length === 0) return null;
 	return ths.map((th) => ({
 		frequency: th.frequency,
-		amountMin: parseFloat(th.amountMin),
+		amountMin: normalizeFundAmount(th.amountMin),
 		additionalAmountMin: parseFloat(th.additionalAmountMin),
-		amountMax: parseFloat(th.amountMax),
+		amountMax: normalizeFundAmount(th.amountMax),
 		additionalAmountMax: parseFloat(th.additionalAmountMax),
 		amountMultiples: parseFloat(th.amountMultiples),
 		additionalAmountMultiples: parseFloat(th.additionalAmountMultiples),
@@ -126,14 +127,14 @@ const TransformRawBundledMutualFundsData = (data: any) => {
 
 export const InitiateMFLumpsumPurchase = async (data: { investorId: string; isin: string; amount: number; ipAddress?: string; }) => {
 	const { investorId, isin, amount, ipAddress } = data;
+	const fund = await getFundByISIN(isin);
+	assertInvestmentAmount(fund, amount, TRANSACTION_TYPE.LUMPSUM);
 
 	// Resolve execution vs. recorded investor. For record-only minors, execution goes through the guardian.
 	const { recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
 
-	const fund = await getFundByISIN(isin);
 	const investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
 
-	if (!fund) throw new Error('FUND_NOT_FOUND');
 	if (!investmentAccount?.investaccountMasterId) throw new Error('INVESTMENT_ACCOUNT_REQUIRED');
 
 	const payload = {
@@ -209,6 +210,9 @@ export const ProcessBatchLumpsumOrder = async (orders: any, { investorId, ip_add
 	const { recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
 
 	let funds = await getIndividualFunds()
+	for (const order of orders) {
+		assertInvestmentAmount(funds.find((fund) => fund.isin === order.isin), order.amount, TRANSACTION_TYPE.LUMPSUM);
+	}
 	let fundMap = new Map()
 	funds.map((val) => fundMap.set(val.isin, val._id.toString()))
 

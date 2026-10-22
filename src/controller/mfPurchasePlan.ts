@@ -55,6 +55,7 @@ const CreateSIP = async (req: express.Request, res: express.Response, next: expr
 
     } catch (error: any) {
         logger.error('BuySIP error', error);
+        if (error instanceof AppError) return next(error);
         next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
     }
 };
@@ -74,6 +75,7 @@ const CreateBatchSIP = async (req: express.Request, res: express.Response, next:
 
     } catch (err: any) {
         logger.error('CreateBatchLumpsumPurchase error', err);
+        if (err instanceof AppError) return next(err);
         next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
     }
 }

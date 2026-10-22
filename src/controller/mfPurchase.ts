@@ -54,6 +54,7 @@ const CreateLumpsumPurchase = async (req: express.Request, res: express.Response
 
     } catch (error: any) {
         logger.error('CreateLumpsumPurchase error', error);
+        if (error instanceof AppError) return next(error);
         next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
     }
 }
@@ -71,7 +72,10 @@ const CreateBatchLumpsumOrder = async (req: express.Request, res: express.Respon
 
             let orders = [] as any;
 
-            let investmentAmount = parseInt(totalAmount)
+            if (typeof totalAmount !== 'number' || !Number.isFinite(totalAmount) || totalAmount <= 0) {
+                return next(new AppError('Enter a valid investment amount greater than zero', HttpStatus.BAD_REQUEST));
+            }
+            let investmentAmount = totalAmount
 
             bundle.bundleConstituents.map((val: any) => {
                 orders.push({
@@ -94,6 +98,7 @@ const CreateBatchLumpsumOrder = async (req: express.Request, res: express.Respon
         next(new AppError('Bundle Not Found', HttpStatus.BAD_REQUEST));
     } catch (err: any) {
         logger.error('CreateBatchLumpsumPurchase error', err);
+        if (err instanceof AppError) return next(err);
         next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
     }
 }

@@ -3,7 +3,8 @@ import { getFundByISIN } from "../models/mutualfundsmaster";
 import { getMandateById } from "../models/transactionmasters/mandatemaster";
 import { getInvestmentAccountByInvestorProfile } from "../models/investormasters/investmentaccountmaster";
 import { PAYMENT_METHODS } from "../enums/transaction";
-import { SIP_FREQUENCY } from "../enums/funds";
+import { SIP_FREQUENCY, TRANSACTION_TYPE } from "../enums/funds";
+import { assertInvestmentAmount } from './investment-amount';
 import { createPurchasePlanSIP, createBatchPurchasePlanSIP } from "../utils/purchases/mfpurchases";
 import { ORDER_TYPE } from "../enums/transaction";
 import { createOrder } from "../models/transactionmasters/ordermaster";
@@ -23,15 +24,15 @@ export const InitiateSIPPurchase = async (data: {
     installmentDay?: number;
 }) => {
     const { investorId, isin, amount, mandateId, frequency, totalInstallments, ipAddress, installmentDay } = data;
+    const fund = await getFundByISIN(isin);
+    assertInvestmentAmount(fund, amount, TRANSACTION_TYPE.SIP, frequency);
 
     // Resolve execution vs. recorded investor for record-only minors.
     const { recordedInvestorId, executionInvestorId } = await resolveExecutionInvestor(investorId);
 
-    const fund = await getFundByISIN(isin);
     const mandate = await getMandateById(mandateId);
     const investmentAccount = await getInvestmentAccountByInvestorProfile(executionInvestorId);
 
-    if (!fund) throw new Error('FUND_NOT_FOUND');
     if (!investmentAccount?.investaccountMasterId) throw new Error('INVESTMENT_ACCOUNT_REQUIRED');
 
     const payload = {
@@ -108,6 +109,9 @@ export const ProcessBatchSIPOrder = async (orders: any, { mandateId, investorId,
     const mandate = await getMandateById(mandateId);
 
     let funds = await getIndividualFunds()
+    for (const order of orders) {
+        assertInvestmentAmount(funds.find((fund) => fund.isin === order.isin), order.amount, TRANSACTION_TYPE.SIP, order.frequency);
+    }
     let fundMap = new Map()
     funds.map((val) => fundMap.set(val.isin, val._id.toString()))
 

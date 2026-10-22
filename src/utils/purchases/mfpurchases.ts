@@ -3,6 +3,7 @@ import fintechPrimitives from "../../constants/fintech-primitives";
 import { logger } from "../logger";
 import { customAlphabet } from 'nanoid';
 import { BUNDLE_ORDER_ID_PREFIX } from "../../constants/funds";
+import { toPurchaseError } from './purchase-error';
 
 function generateUniqueBundleOrderId() {
 	const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -22,7 +23,7 @@ async function createMFOrder(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error creating MF Order:", error.response?.data || error.message || error);
-		throw new Error("Failed to MF Order");
+		throw toPurchaseError(error, "Failed to create MF order");
 	}
 }
 
@@ -46,7 +47,7 @@ async function createBatchMFOrder(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error creating batch MF Order:", error.response?.data || error.message || error);
-		throw new Error("Failed to MF batch Order");
+		throw toPurchaseError(error, "Failed to create MF batch order");
 	}
 }
 
@@ -119,7 +120,7 @@ async function createPurchasePlanSIP(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error creating Purchase Plan SIP:", error.response?.data || error.message || error);
-		throw new Error("Failed to create Purchase Plan SIP");
+		throw toPurchaseError(error, "Failed to create SIP purchase plan");
 	}
 }
 
@@ -130,7 +131,7 @@ async function createBatchPurchasePlanSIP(payload: any) {
 		return resp.data;
 	} catch (error: any) {
 		logger.error("Error creating Purchase Plan SIP:", error.response?.data || error.message || error);
-		throw new Error("Failed to create Purchase Plan SIP");
+		throw toPurchaseError(error, "Failed to create SIP purchase plans");
 	}
 }
 

@@ -152,3 +152,25 @@ NODE_ENV=production node dist/server.js
 ```
 
 Dependencies are marked `--packages=external`, so `node_modules` must be present at runtime.
+
+## Investment amount validation
+
+Single, batch, and cart purchases validate amounts against the fund master before
+calling Fintech Primitives. Lumpsum uses the initial-purchase thresholds; SIP uses
+the threshold matching its frequency. Minimum and maximum are inclusive. Missing
+or invalid limits block the purchase. Cart and bundle allocations are all checked
+before submitting any constituent.
+
+Validation errors use HTTP 400 and the existing response shape:
+
+```json
+{ "status": "fail", "message": "Fund name: minimum investment amount is ₹500" }
+```
+
+Provider validation messages follow the same error contract. Unexpected errors
+retain the existing internal-error handling. Fund responses keep `amountMin` and
+`amountMax` as numbers, or `null` when unavailable. No database migration is needed.
+
+Run `npm run test:investment-amount` for boundary, SIP frequency, cart preflight,
+and provider error regression checks. These tests isolate database/auth services
+and use a local HTTP provider fixture; they never submit real orders.

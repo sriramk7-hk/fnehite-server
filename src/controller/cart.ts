@@ -39,6 +39,7 @@ const CheckoutCartLumpsum = async (req: express.Request, res: express.Response, 
         });
     } catch (error: any) {
         logger.error("CheckoutCartLumpsum error", error);
+        if (error instanceof AppError) return next(error);
         const known = Object.values(CART_ERROR_MESSAGES) as string[];
         if (known.includes(error?.message)) {
             return next(new AppError(error.message, HttpStatus.BAD_REQUEST));
@@ -68,6 +69,7 @@ const CheckoutCartSIP = async (req: express.Request, res: express.Response, next
         });
     } catch (error: any) {
         logger.error("CheckoutCartSIP error", error);
+        if (error instanceof AppError) return next(error);
         const known = Object.values(CART_ERROR_MESSAGES) as string[];
         if (known.includes(error?.message)) {
             return next(new AppError(error.message, HttpStatus.BAD_REQUEST));
