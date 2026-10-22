@@ -46,17 +46,17 @@ Run the built server with `node dist/server.js` (ensure `.env` is available in c
 
 See `.env_template` for the full set. Key groups:
 
-- **Runtime:** `PORT`, `NODE_ENV`
+- **Runtime:** `PORT`, `NODE_ENV`, `DOMAIN` (public server origin for webhooks and postbacks)
 - **Datastore:** `MONGO_HOST`, `MONGO_PORT`, `MONGO_DB`, `REDIS_URL`
 - **JWT:** `ACCESS_SECRET`, `ACCESS_EXPIRES_IN`, `REFRESH_SECRET`, `REFRESH_EXPIRES_IN`, `TOKEN_ALGORITHM`, `TOKEN_ISSUER`
 - **Contact OTP token:** `CONTACT_VERIFICATION_SECRET`, `CONTACT_VERIFICATION_EXPIRES_IN`
 - **Email OTP (Resend):** `RESEND_API_KEY`, `EMAIL_FROM`
 - **Phone OTP (Fast2SMS):** `SMS_LOG_ONLY` (set `false` to enable real sends), `FAST2SMS_API_KEY`, `FAST2SMS_ROUTE`, `FAST2SMS_SENDER_ID`, `FAST2SMS_TEMPLATE_ID`
-- **Fintech Primitives:** `FINTECH_PRIMITIVES_TENANT_ID`, `FINTECH_PRIMITIVES_CLIENT_ID`, `FINTECH_PRIMITIVES_CLIENT_SECRET`, `FINTECH_PRIMITIVES_GRANT_TYPE`, `FP_HMAC_KEY`
-- **Cybrilla POA gateway:** `CYBRILLA_POA_GATEWAY_CLIENT_ID`, `CYBRILLA_POA_GATEWAY_CLIENT_SECRET`, `CYBRILLA_POA_GATEWAY_GRANT_TYPE`
+- **Fintech Primitives:** `FINTECH_PRIMITIVES_TARGET`, `BASE_URL`, `FINTECH_PRIMITIVES_TENANT_ID`, `FINTECH_PRIMITIVES_CLIENT_ID`, `FINTECH_PRIMITIVES_CLIENT_SECRET`, `FINTECH_PRIMITIVES_GRANT_TYPE`, `FP_HMAC_KEY`
+- **Cybrilla POA gateway:** `POA_BASE_URL`, `CYBRILLA_POA_GATEWAY_CLIENT_ID`, `CYBRILLA_POA_GATEWAY_CLIENT_SECRET`, `CYBRILLA_POA_GATEWAY_GRANT_TYPE`
 - **Cloudflare R2:** `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_R2_ENDPOINT`, `CLOUDFLARE_R2_BUCKET_NAME`, `CLOUDFLARE_R2_PUBLIC_URL`
 
-`FINTECH_PRIMITIVES_TARGET` in `src/constants/fintech-primitives.ts` currently points to the FP sandbox (`https://s.finprim.com`) and the Cybrilla POA sandbox. Change / gate this before promoting to production.
+Set `FINTECH_PRIMITIVES_TARGET`, `DOMAIN`, `BASE_URL`, and `POA_BASE_URL` in `.env`; these settings are required at startup. `NODE_ENV` controls the Node runtime environment, while `FINTECH_PRIMITIVES_TARGET` labels the provider environment. URLs are read directly from configuration, so changing either environment label does not switch endpoints. The template uses sandbox provider URLs; configure your live provider URLs and public server origin before production deployment. Existing process environment variables take precedence over `.env`.
 
 ## URL surface
 

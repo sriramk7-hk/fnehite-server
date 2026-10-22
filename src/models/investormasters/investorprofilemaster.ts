@@ -38,7 +38,7 @@ const InvestorProfileSchema = new mongoose.Schema({
     ipAddress: { type: String, required: false },
     isPANVerified: { type: Boolean, required: false, default: false },
     isBankAccountVerified: { type: Boolean, required: false, default: false },
-    isKycVerified: { type: Boolean, required: false, default: false },
+    isKycVerified: { type: Boolean, required: false, default: false }, // Updated manually in the database for now until BFF is implemented
     nominee1: {
         relatedPartyId: { type: mongoose.Schema.Types.ObjectId, ref: constants.RELATIONAL_DB_NAMES.RELATED_PARTIES },
         share: { type: Number, required: false }

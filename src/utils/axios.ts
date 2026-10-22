@@ -141,7 +141,7 @@ class CybrillaPOAGateWayService {
       try {
         logger.info('[CybrillaPOA] Fetching new token from Third Party API...');
         const { data } = await axios.post<AuthResponse>(
-          fintechPrimitives.BASE_URL+fintechPrimitives.ENDPOINTS.POA_TOKEN_GENERATION as string,
+          fintechPrimitives.BASE_URL+fintechPrimitives.ENDPOINTS.POA_TOKEN_GENERATION_PRODUCTION as string,
           {
             client_id: process.env.CYBRILLA_POA_GATEWAY_CLIENT_ID,
             client_secret: process.env.CYBRILLA_POA_GATEWAY_CLIENT_SECRET,

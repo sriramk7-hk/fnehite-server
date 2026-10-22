@@ -1,4 +1,3 @@
-import constants from "../constants"
 import dotenv from 'dotenv';
 dotenv.config({ quiet: true });
 
@@ -10,18 +9,16 @@ const POST_BACK = "postback"
 const API_BASE_URL = `/${API}/${API_VERSION}`
 const WEBHOOKS_BASE_URL = `/${WEBHOOKS}/${API_VERSION}`
 const POST_BACK_BASE_URL = `/${POST_BACK}/${API_VERSION}`
-const FINTECH_PRIMITIVES_TARGET = constants.PRODUCTION
+const requiredEnv = (name: string): string => {
+	const value = process.env[name]?.trim()
+	if (!value) throw new Error(`${name} environment variable is not configured.`)
+	return value
+}
 
-const SANDBOX_URL = "https://s.finprim.com"
-const PRODUCTION_URL = "https://api.fintechprimitives.com"
-const POA_SANDBOX_URL = "https://api.sandbox.cybrilla.com"
-
-const BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? SANDBOX_URL : SANDBOX_URL
-const POA_BASE_URL = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ? POA_SANDBOX_URL : POA_SANDBOX_URL
-
-const DOMAIN = FINTECH_PRIMITIVES_TARGET === constants.DEVELOPMENT ?
-	"https://regretable-raina-undetectably.ngrok-free.dev" :
-	"https://api.finhite.com"
+const FINTECH_PRIMITIVES_TARGET = requiredEnv("FINTECH_PRIMITIVES_TARGET")
+const BASE_URL = requiredEnv("BASE_URL").replace(/\/+$/, "")
+const POA_BASE_URL = requiredEnv("POA_BASE_URL").replace(/\/+$/, "")
+const DOMAIN = requiredEnv("DOMAIN").replace(/\/+$/, "")
 
 const REDIS_CACHE_KEYS = {
 	TOKEN_OBJ_KEY: "fintech-primitives-third-party-token-obj",
@@ -38,6 +35,7 @@ const ENDPOINT_VERSION = "v2"
 const ENDPOINTS = {
 	POST_TENANT_TOKEN_GENERATION: `/${ENDPOINT_VERSION}/auth/${process.env.FINTECH_PRIMITIVES_TENANT_ID}/token`,
 	POA_TOKEN_GENERATION: `/${ENDPOINT_VERSION}/auth/cybrillarta/token`,
+	POA_TOKEN_GENERATION_PRODUCTION: `/${ENDPOINT_VERSION}/auth/cybrillapoa/token`,
 	GET_STATES: "/api/onb/states",
 	GET_COUNTRIES: "/api/onb/countries",
 	GET_AMC_INFORMATION: `/api/oms/amcs`,
@@ -124,4 +122,4 @@ const MANDATE_THIRD_PARTY_PROVIDER = "CYBRILLAPOA"
 const ENABLED = "enabled"
 const DISABLED = "disabled"
 
-export default { BASE_URL, ENABLED, DISABLED, REDIS_CACHE_KEYS, INDIA_ANSI_CODE, INDIAN_ISD_CODE, POST_BACK_BASE_URL, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET, MANDATE_THIRD_PARTY_PROVIDER, POST_BACK_URLS, WEBHOOKS_URLS, API_BASE_URL, WEBHOOKS_BASE_URL, }
+export default { FINTECH_PRIMITIVES_TARGET, DOMAIN, BASE_URL, ENABLED, DISABLED, REDIS_CACHE_KEYS, INDIA_ANSI_CODE, INDIAN_ISD_CODE, POST_BACK_BASE_URL, ENDPOINTS, POA_BASE_URL, POA_ENDPOINTS, FUND_BASKET, MANDATE_THIRD_PARTY_PROVIDER, POST_BACK_URLS, WEBHOOKS_URLS, API_BASE_URL, WEBHOOKS_BASE_URL, }

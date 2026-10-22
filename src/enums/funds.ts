@@ -31,11 +31,17 @@ const IDCW_OPTION = {
 const TRANSACTION_TYPE = {
     LUMPSUM: "lumpsum",
     WITHDRAWAL: "withdrawal",
-    SIP: "sip"
+    SIP: "sip",
+    SWITCH_IN: "switch_in",
+    SWITCH_OUT: "switch_out",
+    SWP: "swp",
+    STP_IN: "stp_in",
+    STP_OUT: "stp_out"
 }
 
 const SIP_FREQUENCY = {
     DAILY: "daily",
+    CALENDAR_DAY_DAILY: "calendar_day_daily",
     DAY_IN_A_WEEK: "day_in_a_week",
     FOUR_TIMES_A_MONTH: "four_times_a_month",
     DAY_IN_A_FORTNIGHT: "day_in_a_fortnight",
