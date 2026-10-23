@@ -1,3 +1,5 @@
+import OrderModel from "../models/transactionmasters/ordermaster";
+import { parseScheduledOn } from "../logic/purchase-allocation";
 import { Request, Response, NextFunction } from "express";
 import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
@@ -39,6 +41,8 @@ export const PURCHASE_EVENTS_URL = [
 const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
     let status = purchaseObj?.state || "";
     let updateObj: Record<string, any> = { status };
+    const scheduledOn = parseScheduledOn(purchaseObj?.scheduled_on);
+    if (scheduledOn) updateObj.scheduledOn = scheduledOn;
     let transaction = await getTransactionByMfPurchaseReferenceId(purchaseId);
     let folioNumber = purchaseObj?.folio_number
     let isin = purchaseObj?.scheme
@@ -68,7 +72,7 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
             console.log("UPDATED HOLDINGS")
             await addToHolding(String(transaction.investorId), String(transaction.fundId), Number(transaction.amount), 0);
             await updateHoldingsFolio(String(fund?._id), String(transaction?.investorId), folioNumber, amount)
-            await updateTransactionById(String(transaction?._id), { folioNumber });
+            await updateTransactionById(String(transaction?._id), { folioNumber, status: TRANSACTION_STATUS.SUCCESS });
 
             try {
                 const investorId = String(transaction.investorId);
@@ -82,7 +86,15 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
         if (purchaseObj?.consent?.email) {
             updateObj.isConsentUpdated = true
         }
-        await updateOrderById(String(transaction.orderId), updateObj);
+        const terminal = [ORDER_STATUS.SUCCESSFUL, ORDER_STATUS.FAILED, ORDER_STATUS.CANCELLED, ORDER_STATUS.REVERSED];
+        if (!terminal.includes(status)) {
+            const excluded = status === ORDER_STATUS.SUBMITTED ? terminal : [...terminal, ORDER_STATUS.SUBMITTED];
+            await OrderModel.updateOne({
+                _id: transaction.orderId, status: { $nin: excluded },
+            }, { $set: updateObj });
+        } else {
+            await updateOrderById(String(transaction.orderId), updateObj);
+        }
 
         scheduleReconcileRecordOnly(transaction.investorId as any);
     }

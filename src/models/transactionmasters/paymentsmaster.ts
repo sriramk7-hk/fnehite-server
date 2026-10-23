@@ -54,3 +54,11 @@ export const getLastestPaymentByOrderId = async (orderId: string) => {
 export const getLastestPaymentByUniqueBundleOrderId = async (uniqueBundleOrderId: string) => {
     return await PaymentModel.findOne({ uniqueBundleOrderId }).sort({ createdAt: -1 });
 }
+
+// Successful payment cannot be regressed by a delayed gateway event.
+export const updatePaymentFromWebhook = async (paymentId: string, updateObj: Record<string, any>) => {
+    return await PaymentModel.findOneAndUpdate({
+        _id: DB.getObjectId(paymentId),
+        ...(updateObj.status !== PAYMENT_STATUS.SUCCESS ? { status: { $ne: PAYMENT_STATUS.SUCCESS } } : {}),
+    }, updateObj, { new: true });
+};

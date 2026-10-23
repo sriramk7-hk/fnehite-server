@@ -1,3 +1,5 @@
+import { acknowledgePurchasePayment } from "../logic/purchase-payment";
+import { parseScheduledOn, purchaseStatus } from "../logic/purchase-allocation";
 import express from "express";
 import HttpStatus from "http-status";
 import constantsFP from "../constants/fintech-primitives";
@@ -433,17 +435,8 @@ const GetOrderStatus = async (req: express.Request, res: express.Response, next:
                 return;
             }
 
-            const isOrderSuccess = orders.every((order: any) => order.status === ORDER_STATUS.SUCCESSFUL);
-            const isPaymentPending = paymentData.status === PAYMENT_STATUS.PENDING;
-            const isPaymentFailed = paymentData.status === PAYMENT_STATUS.FAILED;
-            const isPaymentSuccess = paymentData.status === PAYMENT_STATUS.SUCCESS;
-
             return res.status(HttpStatus.OK).send({
-                status: constants.SUCCESS,
-                isPaymentPending,
-                isPaymentFailed,
-                isPaymentSuccess,
-                isOrderSuccess
+                status: constants.SUCCESS, ...purchaseStatus(orders, paymentData)
             });
         }
 
@@ -456,15 +449,8 @@ const GetOrderStatus = async (req: express.Request, res: express.Response, next:
 
         let paymentObj: any = transaction?.paymentId
 
-        let isOrderSuccess = order?.status === ORDER_STATUS.SUCCESSFUL
-        let isPaymentPending = paymentObj?.status === PAYMENT_STATUS.PENDING
-        let isPaymentFailed = paymentObj?.status === PAYMENT_STATUS.FAILED
-        let isPaymentSuccess = paymentObj?.status === PAYMENT_STATUS.SUCCESS
-
-
         return res.status(HttpStatus.OK).send({
-            status: constants.SUCCESS,
-            isPaymentPending, isPaymentFailed, isPaymentSuccess, isOrderSuccess
+            status: constants.SUCCESS, ...purchaseStatus(order ? [order] : [], paymentObj)
         });
 
     } catch (err: any) {
@@ -476,81 +462,23 @@ const GetOrderStatus = async (req: express.Request, res: express.Response, next:
 const CompleteLumpsumOrder = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     try {
         const { orderId } = req.body;
-        if (!orderId) { next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST)); return; }
-
-        if (isBatchedOrderId(String(orderId))) {
-            const orders = await getOrdersByUniqueBundleOrderId(String(orderId));
-            if (!orders || orders.length === 0) {
-                next(new AppError('Orders not found', HttpStatus.NOT_FOUND));
-                return;
-            }
-
-            const paymentData = await getLastestPaymentByUniqueBundleOrderId(String(orderId));
-            if (!paymentData) {
-                next(new AppError('Payment record not found', HttpStatus.NOT_FOUND));
-                return;
-            }
-
-            if (paymentData.status !== PAYMENT_STATUS.SUCCESS) {
-                const orderIds = orders.map((o: any) => String(o._id));
-                await updateOrdersByIds(orderIds, { status: ORDER_STATUS.FAILED });
-                const transactions = await getTransactionsByOrderIds(orderIds);
-                for (const tx of transactions) {
-                    await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.FAILED });
-                }
-                next(new AppError('Payment failed', HttpStatus.PAYMENT_REQUIRED));
-                return;
-            }
-
-            const orderIds = orders.map((o: any) => String(o._id));
-            await updateOrdersByIds(orderIds, { status: ORDER_STATUS.SUCCESSFUL });
-            const transactions = await getTransactionsByOrderIds(orderIds);
-            for (const tx of transactions) {
-                await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.SUCCESS });
-            }
-
-            scheduleReconcileRecordOnly(orders[0]?.investorId as any);
-
-            return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, isOrderComplete: true });
-        }
-
-
-        let transaction = await getTransactionByOrderId(String(orderId));
-
-        let payment: any = transaction?.paymentId;
-        if (!payment) {
-            next(new AppError('Payment record not found', HttpStatus.NOT_FOUND));
-            return;
-        }
-
-        let isPaymentSuccessful = false
-        if (payment && payment.status === PAYMENT_STATUS.SUCCESS) {
-            isPaymentSuccessful = true;
-        }
-
-        if (!transaction) {
-            next(new AppError('Transaction not found', HttpStatus.NOT_FOUND));
-            return;
-        }
-
-        if (!isPaymentSuccessful) {
-            await updateTransactionById(String(transaction._id), { status: TRANSACTION_STATUS.FAILED });
-            await updateOrderById(String(orderId), { status: ORDER_STATUS.FAILED });
-            next(new AppError('Payment failed', HttpStatus.PAYMENT_REQUIRED));
-            return;
-        }
-        try {
-
-            const updatedOrder = await updateOrderById(String(orderId), { status: ORDER_STATUS.SUCCESSFUL });
-
-            // update transaction status
-            await updateTransactionById(String(transaction._id), { status: TRANSACTION_STATUS.SUCCESS });
-
-        } catch (e: any) {
-            logger.error('Error updating transaction or holdings for tx', { txId: String(transaction._id), error: e });
-        }
-        scheduleReconcileRecordOnly(transaction?.investorId as any);
-        return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, isOrderComplete: true });
+        if (!orderId) return next(new AppError('Missing orderId', HttpStatus.BAD_REQUEST));
+        const batched = isBatchedOrderId(String(orderId));
+        const orders = batched
+            ? await getOrdersByUniqueBundleOrderId(String(orderId))
+            : [await getOrderById(String(orderId))].filter(Boolean);
+        if (!orders.length) return next(new AppError('Order not found', HttpStatus.NOT_FOUND));
+        const payment = batched
+            ? await getLastestPaymentByUniqueBundleOrderId(String(orderId))
+            : await getLastestPaymentByOrderId(String(orderId));
+        if (!payment) return next(new AppError('Payment record not found', HttpStatus.NOT_FOUND));
+        await acknowledgePurchasePayment(payment);
+        const refreshed = batched
+            ? await getOrdersByUniqueBundleOrderId(String(orderId))
+            : [await getOrderById(String(orderId))].filter(Boolean);
+        return res.status(HttpStatus.OK).send({
+            status: constants.SUCCESS, ...purchaseStatus(refreshed, payment)
+        });
     } catch (error: any) {
         logger.error('CompleteOrderAfterPayment error', error);
         next(new AppError('Internal Server Error', HttpStatus.INTERNAL_SERVER_ERROR));
@@ -578,7 +506,7 @@ const RetryLumpsumPurchase = async (req: express.Request, res: express.Response,
         try {
             const respData = await retryMFPurchase(mfPurchaseReferenceId);
             await updateTransactionById(String(tx._id), { status: TRANSACTION_STATUS.PENDING });
-            await updateOrderById(String(orderId), { status: ORDER_STATUS.PENDING, errorCode: null });
+            await updateOrderById(String(orderId), { status: ORDER_STATUS.PENDING, errorCode: null, ...(parseScheduledOn(respData?.scheduled_on) ? { scheduledOn: parseScheduledOn(respData.scheduled_on) } : {}) });
             return res.status(HttpStatus.OK).send({ status: constants.SUCCESS, orderId, transactionId: tx._id, remote: respData });
         } catch (err: any) {
             logger.error('Retry MF order call failed', err.response?.data || err.message || err);

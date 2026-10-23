@@ -6,7 +6,9 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:investment-amount": "node tests/investment-amount.test.cjs",
     "dev": "nodemon",
-    "build": "npx esbuild src/app.ts --bundle --platform=node --target=node22 --packages=external --outfile=dist/server.js"
+    "build": "npx esbuild src/app.ts --bundle --platform=node --target=node22 --packages=external --outfile=dist/server.js",
+    "test:purchase-allocation": "node tests/purchase-allocation.test.cjs",
+    "repair:purchase-allocation": "ts-node src/scripts/repair-purchase-allocation.ts"
   },
   "keywords": [],
   "author": "",

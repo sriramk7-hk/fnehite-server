@@ -52,6 +52,7 @@ const OrderSchema = new mongoose.Schema({
         unitsToRedeem: { type: mongoose.Schema.Types.Decimal128 },
         amountToRedeem: { type: mongoose.Schema.Types.Decimal128 }
     }],
+    scheduledOn: { type: Date, default: null },
     placedAt: { type: Date, default: Date.now }
 }, { timestamps: true })
 
@@ -228,7 +229,13 @@ export const getSIPPlanOrdersForInvestor = async (investorId: string) => {
 
 export const getPendingOrdersForInvestors = async (investorId: string) => {
     const idObj = DB.getObjectId(investorId);
-    return await OrderModel.find({ orderType: ORDER_TYPE.LUMPSUM, investorId: idObj, status: { $nin: [ORDER_STATUS.SUCCESSFUL, ORDER_STATUS.CANCELLED] } }).populate([POPULATE_FUND_WITH_AMC, 'bundleId', 'goalId', 'sipPlanOrderId']).sort({ placedAt: -1 });
+    const pending = await OrderModel.find({ orderType: ORDER_TYPE.LUMPSUM, investorId: idObj, status: { $nin: [ORDER_STATUS.SUCCESSFUL, ORDER_STATUS.CANCELLED] } }).select("_id uniqueBundleOrderId").lean();
+    const groups = pending.map(order => order.uniqueBundleOrderId).filter(Boolean);
+    // Include settled siblings so a partially allocated group remains accurate.
+    return await OrderModel.find({
+        investorId: idObj, orderType: ORDER_TYPE.LUMPSUM,
+        $or: [{ _id: { $in: pending.map(order => order._id) } }, { uniqueBundleOrderId: { $in: groups } }],
+    }).populate([POPULATE_FUND_WITH_AMC, 'bundleId', 'goalId', 'sipPlanOrderId']).sort({ placedAt: -1 });
 }
 
 export const getSIPOrdersForPlans = async (orderIds: string[]) => {

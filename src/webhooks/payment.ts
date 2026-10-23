@@ -1,8 +1,9 @@
+import { acknowledgePurchasePayment } from "../logic/purchase-payment";
 import { Request, Response, NextFunction } from "express";
 import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
 import { createWebhooksEvent, getEventByMasterId } from "../models/webhooksevent";
-import { getPaymentByMasterId, updatePayment } from "../models/transactionmasters/paymentsmaster";
+import { getPaymentByMasterId, updatePaymentFromWebhook } from "../models/transactionmasters/paymentsmaster";
 import { PAYMENT_STATUS } from "../enums/transaction";
 import fintechPrimitives from "../constants/fintech-primitives";
 
@@ -38,7 +39,9 @@ const handlePaymentUpdate = async (paymentId: number, object: Record<string, any
         if (status === PAYMENT_STATUS.FAILED) {
             updateObj.errorReason = object.failed_reason || "Payment failed";
         }
-        await updatePayment(String(payment?._id), updateObj);
+        if (payment.status === PAYMENT_STATUS.SUCCESS && status !== PAYMENT_STATUS.SUCCESS) return;
+        const updatedPayment = await updatePaymentFromWebhook(String(payment._id), updateObj);
+        await acknowledgePurchasePayment(updatedPayment);
     }
 }
 

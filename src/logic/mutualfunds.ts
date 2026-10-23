@@ -1,3 +1,4 @@
+import { parseScheduledOn } from "./purchase-allocation";
 
 import { TRANSACTION_TYPE } from "../enums/funds";
 import { fetchAUMData, fetchMultipleMutualFundsData } from "../utils/mutual-funds-analytics";
@@ -164,6 +165,8 @@ export const FinalizeLocalOrderRecords = async (apiResponse: any, metadata: { un
 			orderType: ORDER_TYPE.LUMPSUM,
 			totalAmount: amount,
 			status: apiResponse.state || ORDER_STATUS.UNDER_REVIEW, // Use API state
+            scheduledOn: parseScheduledOn(apiResponse.scheduled_on),
+            ...(uniqueBundleOrderId ? { uniqueBundleOrderId } : {}),
 			items: [{ fundId: fundInternalId, amount: amount }]
 		} as any;
 		if (bundleId) {

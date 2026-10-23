@@ -1,3 +1,4 @@
+import { allocationState, purchaseStatus } from "./purchase-allocation";
 import { formatISODate, calibrateSIP } from "../utils/util"
 import { updateOrderById, createOrder, getOrderById } from "../models/transactionmasters/ordermaster"
 import { TRANSACTION_PLAN_STATUS, TRANSACTION_STATUS, TRANSACTION_TYPE, ORDER_STATUS_TEXT, TRANSACTION_PLAN_LABELS, ORDER_STATUS, PAYMENT_STATUS, ORDER_TYPE } from "../enums/transaction";
@@ -292,6 +293,9 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
 
             if (order.uniqueBundleOrderId) {
                 const fundData = {
+                    orderId: String(order._id),
+                    orderStatus: order.status,
+                    ...allocationState(order, transactionForOrder?.paymentId),
                     logo: item?.fundId?.amcId?.image,
                     fundName: item?.fundId?.schemeName || "Unknown Fund",
                     status: ORDER_STATUS_TEXT[order.status] || order.status,
@@ -331,6 +335,7 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
             } else {
                 processedOrders.push({
                     orderId: order?._id,
+                    ...allocationState(order, transactionForOrder?.paymentId),
                     transactionId: transactionForOrder?._id || "",
                     fundName: item?.fundId?.schemeName,
                     fundId: item?.fundId?._id,
@@ -356,6 +361,17 @@ export const TransformPendingOrders = (orders: any, transactions: any) => {
     })
 
     for (let bundleOrder of bundlesMap.values()) {
+        const children = orders.filter((order: any) => order.uniqueBundleOrderId === bundleOrder.orderId);
+        const payment = transactions.find((tx: any) => children.some((child: any) => String(child._id) === String(tx.orderId)))?.paymentId;
+        const aggregate = purchaseStatus(children, payment);
+        bundleOrder.isAwaitingUnitsAllocation = aggregate.isAwaitingUnitsAllocation;
+        bundleOrder.scheduledOn = aggregate.scheduledOn;
+        bundleOrder.isFailed = children.some((order: any) => order.status === ORDER_STATUS.FAILED);
+        bundleOrder.isPending = children.some((order: any) => order.status === ORDER_STATUS.PENDING);
+        bundleOrder.orderStatus = bundleOrder.isFailed ? ORDER_STATUS.FAILED
+            : aggregate.isAwaitingUnitsAllocation ? ORDER_STATUS.SUBMITTED
+            : children.every((order: any) => order.status === children[0]?.status) ? children[0]?.status : "processing";
+        bundleOrder.statusText = ORDER_STATUS_TEXT[bundleOrder.orderStatus] || "Processing";
         processedOrders.push(bundleOrder);
     }
 
