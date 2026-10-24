@@ -1,5 +1,5 @@
 import OrderModel from "../models/transactionmasters/ordermaster";
-import { parseScheduledOn } from "../logic/purchase-allocation";
+import { parseScheduledOn, purchaseAllocationUpdates } from "../logic/purchase-allocation";
 import { Request, Response, NextFunction } from "express";
 import HttpStatus from 'http-status';
 import { AppError } from "../utils/error-handler";
@@ -7,7 +7,7 @@ import { createWebhooksEvent, getEventByMasterId } from "../models/webhooksevent
 import { updateOrderById, getOrderById } from "../models/transactionmasters/ordermaster";
 import { getTransactionByMfPurchaseReferenceId, updateTransactionById } from "../models/transactionmasters/transactionmaster";
 import fintechPrimitives from "../constants/fintech-primitives";
-import { ORDER_STATUS, TRANSACTION_STATUS, PAYMENT_STATUS, FAILURE_CODES } from "../enums/transaction";
+import { ORDER_STATUS, ORDER_TYPE, TRANSACTION_STATUS, PAYMENT_STATUS, FAILURE_CODES } from "../enums/transaction";
 import { getFundByISIN } from "../models/mutualfundsmaster";
 import { addToHolding, updateHoldingsFolio } from "../models/investormasters/holdingsmaster";
 import { increaseGoalCurrentAmount } from "../models/investormasters/goalmaster";
@@ -38,7 +38,7 @@ export const PURCHASE_EVENTS_URL = [
     { event: PURCHASE_EVENTS.MF_PURCHASE_FAILED, url: fintechPrimitives.WEBHOOKS_URLS.PURCHASE }
 ]
 
-const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
+const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any, eventType: string) => {
     let status = purchaseObj?.state || "";
     let updateObj: Record<string, any> = { status };
     const scheduledOn = parseScheduledOn(purchaseObj?.scheduled_on);
@@ -60,6 +60,16 @@ const handlePurchaseUpdate = async (purchaseId: string, purchaseObj: any) => {
             let fund = await getFundByISIN(isin)
             // update holding: add invested amount and units (if computed)
             let order = await getOrderById(String(transaction.orderId))
+            if (eventType === PURCHASE_EVENTS.MF_PURCHASE_SUCCESSFUL &&
+                order?.orderType === ORDER_TYPE.LUMPSUM && order.isSIPPlanOrder !== true) {
+                const allocation = purchaseAllocationUpdates(purchaseObj);
+                Object.assign(updateObj, allocation.updates);
+                if (allocation.invalidFields.length) {
+                    logger.warn("Skipped invalid purchase allocation fields", {
+                        purchaseId, orderId: String(transaction.orderId), fields: allocation.invalidFields,
+                    });
+                }
+            }
             if (order?.isLinkedToGoal) {
                 await increaseGoalCurrentAmount(String(order?.goalId), Number(transaction.amount));
             } else if (order?.isSIPPlanOrder) {
@@ -131,23 +141,23 @@ export const HandleWebhookEventPurchases = async (req: Request, res: Response, n
 
         switch (type) {
             case PURCHASE_EVENTS.MF_PURCHASE_REVIEW_COMPLETED:
-                await handlePurchaseUpdate(purchaseId, purchaseObject);
+                await handlePurchaseUpdate(purchaseId, purchaseObject, type);
                 break;
             case PURCHASE_EVENTS.MF_PURCHASE_CREATED:
-                await handlePurchaseUpdate(purchaseId, purchaseObject);
+                await handlePurchaseUpdate(purchaseId, purchaseObject, type);
                 break;
             case PURCHASE_EVENTS.MF_PURCHASE_SUBMITTED:
-                await handlePurchaseUpdate(purchaseId, purchaseObject);
+                await handlePurchaseUpdate(purchaseId, purchaseObject, type);
                 break;
             case PURCHASE_EVENTS.MF_PURCHASE_CONFIRMED:
-                await handlePurchaseUpdate(purchaseId, purchaseObject);
+                await handlePurchaseUpdate(purchaseId, purchaseObject, type);
                 break;
             case PURCHASE_EVENTS.MF_PURCHASE_FAILED:
-                await handlePurchaseUpdate(purchaseId, purchaseObject);
+                await handlePurchaseUpdate(purchaseId, purchaseObject, type);
                 break;
             case PURCHASE_EVENTS.MF_PURCHASE_SUCCESSFUL:
                 console.log("################Purchase Success#############");
-                await handlePurchaseUpdate(purchaseId, purchaseObject);
+                await handlePurchaseUpdate(purchaseId, purchaseObject, type);
                 break;
         }
 

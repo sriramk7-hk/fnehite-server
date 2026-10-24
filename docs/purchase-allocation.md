@@ -5,6 +5,36 @@ premade, and cart purchases stay submitted while allocation is outstanding.
 Transactions remain pending until the existing purchase-success webhook marks
 them successful. Holdings and goal updates remain in that webhook.
 
+## Stored allocation details
+
+New `mf_purchase.successful` events whose purchase state is `successful` store
+allocation details directly on the linked non-SIP lump-sum order. Bundle and cart
+constituents each have their own order and retain their own allocation values.
+
+| Provider field | Order field | MongoDB type |
+| --- | --- | --- |
+| `allotted_units` | `allottedUnits` | Decimal128 |
+| `purchased_amount` | `purchasedAmount` | Decimal128 |
+| `purchased_price` | `purchasedPrice` | Decimal128 |
+| `allotted_nav_date` | `allottedNavDate` | Date |
+
+The purchased amount is the actual investment amount; `totalAmount` remains the
+requested amount. Valid non-negative decimals are stored without rounding;
+decimal strings are converted directly to Decimal128. NAV dates must be valid
+`YYYY-MM-DD` dates and are stored at midnight UTC.
+
+Fields are optional with no zero defaults. Null, absent, or malformed values do
+not erase previously stored details. Malformed fields are logged with purchase
+and order identifiers, and valid fields still persist with the successful status.
+No allocation is inferred from payment success, schedule dates, or other amounts.
+
+This is storage only: no API response formatting or UI changes, historical
+backfill, or new provider calls. SIP installments are excluded. Existing
+transaction, holdings, goal, and reconciliation behavior is unchanged. No database
+migration is required. Existing webhook deduplication still records the event
+before processing, so a failure after that write can prevent the event retry from
+being processed; this change does not redesign that behavior.
+
 ## Provider schedule and responses
 
 Orders store the provider's scheduled_on as nullable scheduledOn (MongoDB Date).

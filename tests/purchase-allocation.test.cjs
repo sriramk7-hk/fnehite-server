@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
 const ts = require('typescript');
+const mongoose = require('mongoose');
 const allocation = require('../src/logic/purchase-allocation');
 const { planAllocationRepair } = require('../src/logic/purchase-allocation-repair');
 const { ORDER_STATUS: O, PAYMENT_STATUS: P, TRANSACTION_STATUS: T } = require('../src/enums/transaction');
@@ -38,6 +39,179 @@ test('calendar dates validate strictly and serialize without timezone shifts', (
     assert.equal(allocation.parseScheduledOn('2026-10-26').toISOString(), '2026-10-26T00:00:00.000Z');
     assert.equal(allocation.scheduledOnDate(new Date('2026-10-26T00:00:00Z')), '2026-10-26');
     for (const invalid of [null, '', '2026-02-30', '2026-2-03', 'not a date', '2026-10-26T00:00:00Z']) assert.equal(allocation.parseScheduledOn(invalid), null);
+});
+
+test('allocation mapping preserves decimal precision and validates NAV calendar dates', () => {
+    const { updates, invalidFields } = allocation.purchaseAllocationUpdates({
+        allotted_units: '1.123456789012345678901234567890123',
+        purchased_amount: 499.97, purchased_price: '296.0196', allotted_nav_date: '2026-10-26',
+    });
+    assert.deepEqual(invalidFields, []);
+    assert.equal(updates.allottedUnits.toString(), '1.123456789012345678901234567890123');
+    assert.equal(updates.purchasedAmount.toString(), '499.97');
+    assert.equal(updates.purchasedPrice.toString(), '296.0196');
+    assert.equal(updates.allottedNavDate.toISOString(), '2026-10-26T00:00:00.000Z');
+    assert.equal(allocation.purchaseAllocationUpdates({ allotted_units: 0 }).updates.allottedUnits.toString(), '0');
+    assert.deepEqual(allocation.purchaseAllocationUpdates({ purchased_amount: null }), { updates: {}, invalidFields: [] });
+
+    for (const invalid of ['', ' ', '500x', '0x10', '-1', -1, NaN, Infinity, 'NaN', 'Infinity', true, {}, '1e99999',
+        '1.1234567890123456789012345678901234']) {
+        assert.deepEqual(allocation.purchaseAllocationUpdates({ allotted_units: invalid }), {
+            updates: {}, invalidFields: ['allotted_units'],
+        });
+    }
+    for (const invalid of ['', '2026-02-30', '2026-2-03', '2026-10-26T00:00:00Z', 123]) {
+        assert.deepEqual(allocation.purchaseAllocationUpdates({ allotted_nav_date: invalid }), {
+            updates: {}, invalidFields: ['allotted_nav_date'],
+        });
+    }
+});
+
+test('order schema retains optional allocation fields as Decimal128 and Date', () => {
+    const { default: Order } = isolated('../src/models/transactionmasters/ordermaster.ts', {
+        '../../utils/db': { getInstance: () => mongoose },
+        '../../constants': { RELATIONAL_DB_NAMES: {
+            ORDERS: 'AllocationTestOrders', INVESTOR_PROFILE: 'Investor', FUNDS: 'Fund',
+            GOALS: 'Goal', MANDATES: 'Mandate', BANK_ACCOUNTS: 'BankAccount',
+        } },
+    });
+    try {
+        const legacy = new Order({ totalAmount: 500 });
+        assert.equal(legacy.validateSync(), undefined);
+        for (const key of ['allottedUnits', 'purchasedAmount', 'purchasedPrice', 'allottedNavDate']) {
+            assert.equal(legacy[key], undefined);
+        }
+        const populated = new Order({ totalAmount: 500, ...allocation.purchaseAllocationUpdates({
+            allotted_units: '1.689', purchased_amount: '499.97', purchased_price: '296.0196',
+            allotted_nav_date: '2026-10-26',
+        }).updates });
+        assert.equal(populated.validateSync(), undefined);
+        const stored = populated.toObject();
+        for (const key of ['allottedUnits', 'purchasedAmount', 'purchasedPrice']) {
+            assert.ok(stored[key] instanceof mongoose.Types.Decimal128);
+        }
+        assert.equal(stored.purchasedAmount.toString(), '499.97');
+        assert.equal(stored.totalAmount.toString(), '500');
+        assert.equal(stored.allottedNavDate.toISOString(), '2026-10-26T00:00:00.000Z');
+    } finally {
+        mongoose.deleteModel('AllocationTestOrders');
+    }
+});
+
+function allocationWebhookFixture(orderOverrides = {}) {
+    const orders = [
+        { _id: 'target', status: O.SUBMITTED, orderType: 'LUMPSUM', totalAmount: 500,
+            isLinkedToGoal: true, goalId: 'goal', ...orderOverrides },
+        { _id: 'sibling', status: O.SUBMITTED, orderType: 'LUMPSUM', totalAmount: 500,
+            uniqueBundleOrderId: orderOverrides.uniqueBundleOrderId },
+    ];
+    const calls = { orders: [], transactions: [], holdings: [], goals: [], warnings: [], lookups: [], reconcile: [] };
+    const events = new Set();
+    const webhook = isolated('../src/webhooks/purchases.ts', {
+        '../utils/error-handler': { AppError: class extends Error {} },
+        '../utils/logger': { logger: { warn: (...args) => calls.warnings.push(args), error() {} } },
+        '../models/webhooksevent': {
+            getEventByMasterId: async id => events.has(id),
+            createWebhooksEvent: async event => events.add(event.webhooksMasterId),
+        },
+        '../models/transactionmasters/ordermaster': {
+            __esModule: true,
+            default: { updateOne: async () => {} },
+            getOrderById: async id => orders.find(order => order._id === id),
+            updateOrderById: async (id, update) => {
+                calls.orders.push({ id, update });
+                Object.assign(orders.find(order => order._id === id), update);
+            },
+        },
+        '../models/transactionmasters/transactionmaster': {
+            getTransactionByMfPurchaseReferenceId: async id => {
+                calls.lookups.push(id);
+                return id === 'mfp_target' ? { _id: 'tx', orderId: 'target', investorId: 'investor', fundId: 'fund', amount: 500 } : null;
+            },
+            updateTransactionById: async (id, update) => calls.transactions.push({ id, update }),
+        },
+        '../models/mutualfundsmaster': { getFundByISIN: async () => ({ _id: 'fund' }) },
+        '../models/investormasters/holdingsmaster': {
+            addToHolding: async (...args) => calls.holdings.push(args), updateHoldingsFolio: async () => {},
+        },
+        '../models/investormasters/goalmaster': { increaseGoalCurrentAmount: async (...args) => calls.goals.push(args) },
+        '../utils/redis': { del: async () => {} },
+        '../logic/record-only-reconcile': { scheduleReconcileRecordOnly: id => calls.reconcile.push(id) },
+    });
+    const invoke = async (purchase = {}, type = 'mf_purchase.successful', id = 'event') => {
+        let error;
+        await webhook.HandleWebhookEventPurchases({ body: {
+            id, type, time: '2026-10-26T12:00:00Z', data: { object: {
+                object: 'mf_purchase', id: 'mfp_target', state: O.SUCCESSFUL, amount: 500,
+                folio_number: 'folio', scheme: 'TESTISIN', allotted_units: '1.689',
+                purchased_amount: '499.97', purchased_price: '296.0196', allotted_nav_date: '2026-10-26',
+                ...purchase,
+            } },
+        } }, {}, err => { error = err; });
+        return error;
+    };
+    return { orders, calls, invoke };
+}
+
+test('successful allocation updates only the matching standalone, bundle or cart order', async () => {
+    for (const uniqueBundleOrderId of [undefined, 'BUNDLE_group', 'CART_group']) {
+        const fixture = allocationWebhookFixture({ uniqueBundleOrderId });
+        assert.equal(await fixture.invoke(), undefined);
+        const { orders, calls } = fixture;
+        assert.deepEqual(calls.lookups, ['mfp_target']);
+        assert.equal(calls.orders.length, 1);
+        assert.equal(calls.orders[0].id, 'target');
+        assert.equal(calls.orders[0].update.status, O.SUCCESSFUL);
+        assert.equal(orders[0].allottedUnits.toString(), '1.689');
+        assert.equal(orders[0].purchasedAmount.toString(), '499.97');
+        assert.equal(orders[0].purchasedPrice.toString(), '296.0196');
+        assert.equal(orders[0].allottedNavDate.toISOString(), '2026-10-26T00:00:00.000Z');
+        assert.equal(orders[0].totalAmount, 500);
+        assert.equal(orders[1].status, O.SUBMITTED);
+        assert.equal(orders[1].allottedUnits, undefined);
+        assert.deepEqual(calls.transactions, [{ id: 'tx', update: { folioNumber: 'folio', status: T.SUCCESS } }]);
+        assert.deepEqual(calls.holdings, [['investor', 'fund', 500, 0]]);
+        assert.deepEqual(calls.goals, [['goal', 500]]);
+        assert.deepEqual(calls.reconcile, ['investor']);
+        assert.match((await fixture.invoke()).message, /Event already processed/);
+        assert.equal(calls.orders.length, 1);
+        assert.equal(calls.holdings.length, 1);
+        assert.equal(calls.goals.length, 1);
+    }
+});
+
+test('partial or malformed allocations preserve saved values and still settle the order', async () => {
+    const fixture = allocationWebhookFixture({ allottedUnits: '2', purchasedPrice: '250',
+        allottedNavDate: new Date('2026-10-25T00:00:00Z') });
+    assert.equal(await fixture.invoke({ allotted_units: null, purchased_price: undefined, allotted_nav_date: '2026-02-30' }), undefined);
+    const saved = fixture.orders[0];
+    assert.equal(saved.status, O.SUCCESSFUL);
+    assert.equal(saved.allottedUnits, '2');
+    assert.equal(saved.purchasedAmount.toString(), '499.97');
+    assert.equal(saved.purchasedPrice, '250');
+    assert.equal(saved.allottedNavDate.toISOString(), '2026-10-25T00:00:00.000Z');
+    assert.deepEqual(fixture.calls.warnings[0][1], { purchaseId: 'mfp_target', orderId: 'target', fields: ['allotted_nav_date'] });
+    assert.equal(fixture.calls.transactions[0].update.status, T.SUCCESS);
+});
+
+test('only successful events for non-SIP lumpsum orders store allocations', async () => {
+    const scenarios = [
+        [{}, { state: O.PENDING }, 'mf_purchase.created'],
+        [{}, { state: O.SUBMITTED }, 'mf_purchase.submitted'],
+        [{}, { state: O.FAILED }, 'mf_purchase.failed'],
+        [{}, { state: O.PENDING }, 'mf_purchase.successful'],
+        [{}, {}, 'mf_purchase.review_completed'],
+        [{ isSIPPlanOrder: true }, {}, 'mf_purchase.successful'],
+        [{ orderType: 'SIP' }, {}, 'mf_purchase.successful'],
+        [{}, { id: 'mfp_unknown' }, 'mf_purchase.successful'],
+    ];
+    for (const [overrides, purchase, eventType] of scenarios) {
+        const fixture = allocationWebhookFixture(overrides);
+        assert.equal(await fixture.invoke(purchase, eventType), undefined);
+        for (const key of ['allottedUnits', 'purchasedAmount', 'purchasedPrice', 'allottedNavDate']) {
+            assert.equal(fixture.orders[0][key], undefined);
+        }
+    }
 });
 test('paid submitted orders await allocation; successful orders are complete', () => {
     const waiting = allocation.purchaseStatus([order('one')], paid);

@@ -1,4 +1,60 @@
 import { ORDER_STATUS, PAYMENT_STATUS } from "../enums/transaction";
+import { Types } from "mongoose";
+
+type PurchaseAllocationPayload = {
+    allotted_units?: unknown;
+    purchased_amount?: unknown;
+    purchased_price?: unknown;
+    allotted_nav_date?: unknown;
+};
+
+type PurchaseAllocationUpdates = {
+    allottedUnits?: Types.Decimal128;
+    purchasedAmount?: Types.Decimal128;
+    purchasedPrice?: Types.Decimal128;
+    allottedNavDate?: Date;
+};
+
+// Parse strings directly as Decimal128 so allocation precision is not rounded through Number.
+function parseAllocationDecimal(value: unknown): Types.Decimal128 | null {
+    if (typeof value !== "string" && typeof value !== "number") return null;
+    const decimal = String(value).trim();
+    if (!/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(decimal)) return null;
+    try {
+        return Types.Decimal128.fromString(decimal);
+    } catch {
+        return null;
+    }
+}
+
+export function purchaseAllocationUpdates(purchase: PurchaseAllocationPayload): {
+    updates: PurchaseAllocationUpdates;
+    invalidFields: (keyof PurchaseAllocationPayload)[];
+} {
+    const updates: PurchaseAllocationUpdates = {};
+    const invalidFields: (keyof PurchaseAllocationPayload)[] = [];
+    const decimalFields = [
+        ["allotted_units", "allottedUnits"],
+        ["purchased_amount", "purchasedAmount"],
+        ["purchased_price", "purchasedPrice"],
+    ] as const;
+
+    for (const [source, target] of decimalFields) {
+        const value = purchase[source];
+        if (value == null) continue;
+        const decimal = parseAllocationDecimal(value);
+        if (decimal) updates[target] = decimal;
+        else invalidFields.push(source);
+    }
+
+    if (purchase.allotted_nav_date != null) {
+        const date = parseScheduledOn(purchase.allotted_nav_date);
+        if (date) updates.allottedNavDate = date;
+        else invalidFields.push("allotted_nav_date");
+    }
+
+    return { updates, invalidFields };
+}
 
 export function parseScheduledOn(value: unknown): Date | null {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
